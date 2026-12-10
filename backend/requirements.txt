@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+pandas
+numpy
+yfinance
+pytest
+httpx
+
+exchange-calendars>=4.5,<5
