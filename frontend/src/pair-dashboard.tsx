@@ -26,17 +26,19 @@ export function PairDashboard({api}: {api: string}) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [selection, setSelection] = useState('');
-  const [showAllOutcomes, setShowAllOutcomes] = useState(false);
+  const [profitableOnly, setProfitableOnly] = useState(false);
   const [showMore, setShowMore] = useState(false);
   const pair = result?.candidates.find(candidate => candidate.left + ':' + candidate.right === selection);
   const history = result?.history;
-  const trades = history ? (showAllOutcomes ? history.trades : history.profitable_trades) : [];
+  const trades = history ? (profitableOnly ? history.profitable_trades : history.trades) : [];
 
   async function load(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const query = new URLSearchParams();
     new FormData(event.currentTarget).forEach((value, key) => {
-      if (typeof value === 'string' && value) query.set(key, value);
+      if (typeof value !== 'string' || !value) return;
+      if (key === 'cost_percent') query.set('cost_bps', String(Number(value) * 100));
+      else query.set(key, value);
     });
     setBusy(true);
     setError('');
@@ -66,15 +68,15 @@ export function PairDashboard({api}: {api: string}) {
       <label>Fit window (sessions)<input type="number" name="lookback" min="20" max="504" defaultValue="120" required/></label>
       <label>Minimum correlation<input type="number" name="min_correlation" min="0" max="1" step=".01" defaultValue=".70" required/></label>
       <label>Minimum gap (SD)<input type="number" name="min_z" min=".1" step=".1" defaultValue="2" required/></label>
-      <label>Round-trip cost (bps)<input type="number" name="cost_bps" min="0" max="9999" step="any" defaultValue="20" required/></label>
+      <label>Estimated trading cost (%)<input type="number" name="cost_percent" min="0" max="99.99" step="any" defaultValue="0.20" required/></label>
       <button disabled={busy}>{busy ? 'Loading…' : 'Refresh dashboard'}</button>
     </form>
     <p>Leave the evidence start blank to use the trailing year.</p>
     {busy && <p role="status">Screening the latest session and replaying earlier divergences.</p>}
     {error && <p role="alert">{error}</p>}
     {result && history && <>
-      <p className="warning">{result.source === 'demo' ? 'Synthetic demo with planted divergences.' :
-        'Exploratory Yahoo results. Historical tests use current pilot membership and are survivor-biased.'}</p>
+      <p className="warning">{result.source === 'demo' ? 'Simulated data with intentionally planted gaps.' :
+        "Historical market data from Yahoo Finance. Past results use today's stock list."}</p>
       <h3>Validated BUY signals</h3>
       {result.buy_signals.length === 0
         ? <p>None as of {result.as_of}. {result.buy_status === 'validation_pending'
@@ -111,15 +113,15 @@ export function PairDashboard({api}: {api: string}) {
         })}</tbody></table></div>
         {pair && <PairPlot pair={pair} threshold={history.min_z}/>}
       </> : !result.current_status && <p>No current pairs cleared both cutoffs.</p>}
-      <h3>Previously profitable divergences</h3>
+      <h3>Completed historical trades</h3>
       <p>{history.profitable_trade_count} of {history.completed_trades} completed trades were profitable
         from {history.from} through {history.through}. Mean across all completed trades was {pct(history.mean_net_return)}.
-        {' '}Trades entered at the next open, held five sessions, and included {+(history.round_trip_cost * 10_000).toFixed(2)} bps in costs.</p>
-      <label className="checkbox"><input type="checkbox" checked={showAllOutcomes}
-        onChange={event => {setShowAllOutcomes(event.target.checked); setShowMore(false);}}/> Include losing and flat trades</label>
+        {' '}Trades entered at the next open, held five trading days, and included {(history.round_trip_cost * 100).toFixed(2)}% in costs.</p>
+      <label className="checkbox"><input type="checkbox" checked={profitableOnly}
+        onChange={event => {setProfitableOnly(event.target.checked); setShowMore(false);}}/> Show only profitable trades</label>
       {trades.length > 0 ? <>
         <p>Showing the {showMore ? Math.min(trades.length, 100) : Math.min(trades.length, 20)} most recent
-          {showAllOutcomes ? ' completed trades.' : ' profitable trades.'}</p>
+          {profitableOnly ? ' profitable trades.' : ' completed trades.'}</p>
         {trades.length > 20 && <button type="button" onClick={() => setShowMore(!showMore)}>
           {showMore ? 'Show fewer' : `Show latest ${Math.min(trades.length, 100)}`}
         </button>}
@@ -133,7 +135,7 @@ export function PairDashboard({api}: {api: string}) {
             <td>{pct(trade.spy_return)}</td>
             <td>{trade.spread_narrowed === null ? '—' : trade.spread_narrowed ? 'Yes' : 'No'}</td>
           </tr>)}</tbody></table></div>
-      </> : <p>{showAllOutcomes ? 'No completed trades in this window.' : 'No trades finished above zero after costs in this window.'}</p>}
+      </> : <p>{profitableOnly ? 'No trades finished above zero after costs in this window.' : 'No completed trades in this window.'}</p>}
     </>}
   </>;
 }

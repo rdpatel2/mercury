@@ -45,12 +45,30 @@ type Cohort = {
 
 const percent = (value: number | null | undefined) => value == null ? 'Unavailable' : (value * 100).toFixed(2) + '%';
 const name = (value: string) => value.replace(/_/g, ' ');
+const abstentionReasons: Record<string, string> = {
+  fresh_close: 'The latest prices were unavailable or the entry window had passed.',
+  fit: 'There was too little usable history to estimate the price relationship.',
+  correlation: 'The two stocks did not move together closely enough.',
+  gap: 'The price gap was too small for this rule.',
+  new_episode: 'The app is waiting for a new gap to open.',
+  hedge_stability: 'The estimated relationship changed too much or could not be checked.',
+  residual_reversion: 'Past gaps did not close reliably enough or there was too little data to check.',
+  analog_support: 'There were too few usable past cases.',
+  analog_distance: 'Past cases were too different from this one.',
+  individual_recovery: 'Too few of the similar cases made money after costs.',
+  net_edge: 'The estimated return after costs did not clear the minimum.',
+  uncertainty: 'Past results were too uncertain to support a paper entry.',
+};
 
 function Explain({row}: {row: Observation}) {
   const forecast = row.forecast;
   const exit = !!row.ticker;
+  const abstains = row.decision === 'ABSTAIN';
+  const failed = row.gates.find(gate => !gate.passed);
   return <details>
-    <summary>{row.laggard ?? row.ticker ?? 'Unresolved stock'} · {row.left}/{row.right} · Experimental {row.decision}</summary>
+    <summary>{row.laggard ?? row.ticker ?? 'Unresolved stock'} · {row.left}/{row.right} ·
+      {' '}{abstains ? 'No paper trade' : `Experimental ${row.decision}`}
+      {abstains && failed && <> · {abstentionReasons[failed.name] ?? failed.detail}</>}</summary>
     <p>Predicted direction {row.prediction.toLowerCase()} · {exit ? 'Expected benefit vs holding' : 'Expected five-session net return'}
       {' '}{percent(forecast?.expected_net)} · 95% historical block interval {forecast?.interval_95?.map(percent).join(' to ') ?? 'Unavailable'}.</p>
     {!exit && row.expected_gross != null && <p>Expected stock return before costs: {percent(row.expected_gross)}.</p>}

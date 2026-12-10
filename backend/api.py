@@ -11,6 +11,7 @@ import pandas as pd
 from quant_engine.experimental import experimental_screen
 from quant_engine.experimental_paper import capture as capture_experiment
 from quant_engine.pair_backtest import backtest_pairs
+from quant_engine.pair_evidence import add_pair_evidence
 from quant_engine.pair_forward import (
     capture_day, evaluate_prospective, freeze_study, load_days, method_digest,
     promotion_status, save_day, session_for_capture,
@@ -150,19 +151,26 @@ def get_pair_screen(
     min_z: float = Query(2.0, gt=0, allow_inf_nan=False),
     horizon: int = 5,
     limit: int = Query(30, ge=1, le=100),
+    include_evidence: bool = False,
 ):
     if horizon not in HORIZONS:
         raise HTTPException(422, "Horizon must be 1, 5, 10, or 20 sessions")
     manifest = get_pilot_universe()
-    bars, provenance, unavailable, cutoff = _load_pair_prices(source, manifest["members"], as_of)
+    bars, provenance, unavailable, cutoff = _load_pair_prices(
+        source, manifest["members"], as_of, include_benchmark=include_evidence,
+    )
     try:
         result = screen_pairs(
             bars, manifest["members"], cutoff, lookback=lookback, min_correlation=min_correlation,
             min_z=min_z, horizon=horizon, limit=limit,
         )
+        if include_evidence:
+            add_pair_evidence(bars, manifest["members"], result)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     used = {candidate[key] for candidate in result["pairs"] for key in ("left", "right")}
+    if include_evidence and result["pairs"] and "SPY" in provenance:
+        used.add("SPY")
     return dict(result, source=source, holdings_date=manifest["holdings_date"],
                 survivor_biased=source == "yahoo", unavailable_tickers=unavailable,
                 provenance={symbol: provenance[symbol] for symbol in sorted(used)})

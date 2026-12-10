@@ -13,3 +13,4 @@ nav button[aria-pressed=false] {background:white;color:#155a76;box-shadow:inset 
 .guided-example > section {margin:1.5rem 0}
 .evidence-card {background:white;border:1px solid #d9e1e5;padding:1rem}
 .evidence-card h3 {margin-top:0}
+.advanced-controls {margin-top:.75rem}

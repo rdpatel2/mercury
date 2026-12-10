@@ -54,6 +54,21 @@ def test_pair_screen_uses_pilot_and_returns_offline_example(tmp_path, monkeypatc
     assert result["eligible_stocks"] == 2
     assert result["pairs"][0]["laggard"] == "BBB"
     assert result["validated"] is False
+    assert "evidence" not in result["pairs"][0]
+
+    response = TestClient(api.app).get("/v1/pairs", params={
+        "source": "demo", "include_evidence": "true",
+    })
+    assert response.status_code == 200
+    expanded = response.json()
+    assert expanded["evidence_from"] < expanded["as_of"]
+    assert expanded["provenance"]["SPY"]["point_in_time_quality"] == "synthetic"
+    evidence = expanded["pairs"][0]["evidence"]
+    history = result["pairs"][0]["history"]
+    assert evidence["count"] == history["count"] == evidence["benchmark_count"] > 0
+    assert evidence["gains"] + evidence["losses"] + evidence["flat"] == evidence["count"]
+    assert evidence["mean_net_return"] == history["mean_net_return"]
+    assert evidence["matched_mean_net_return"] == history["mean_net_return"]
 
 
 def test_pair_backtest_endpoint_replays_five_sessions(tmp_path, monkeypatch):
