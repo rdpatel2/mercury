@@ -1,4 +1,4 @@
-import {useEffect, useState, type FormEvent} from 'react';
+import {useEffect, useRef, useState, type FormEvent} from 'react';
 
 type Forecast = {
   expected_net: number; expected_hold_return?: number; baseline_net: number;
@@ -98,8 +98,10 @@ function Explain({row}: {row: Observation}) {
   </details>;
 }
 
-export function PairExperimental({api}: {api: string}) {
+export function PairExperimental({api, focusPaper = false}: {api: string; focusPaper?: boolean}) {
   const [record, setRecord] = useState<DailyRecord | null>(null);
+  const paperHeading = useRef<HTMLHeadingElement>(null);
+  const hasRecord = record !== null;
   const [diagnostics, setDiagnostics] = useState<Diagnostics | null>(null);
   const [inspected, setInspected] = useState<Observation | null>(null);
   const [error, setError] = useState('');
@@ -116,6 +118,9 @@ export function PairExperimental({api}: {api: string}) {
     } catch (failure) {setError(String(failure));}
   }
   useEffect(() => {void refresh();}, [api]);
+  useEffect(() => {
+    if (focusPaper && hasRecord) paperHeading.current?.focus();
+  }, [focusPaper, hasRecord]);
   async function inspect(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setInspectError('');
@@ -151,7 +156,7 @@ export function PairExperimental({api}: {api: string}) {
       </form>
       {inspectError && <p role="alert">{inspectError}</p>}
       {inspected && <><p>Inspection replays frozen data and cannot create a paper order.</p><Explain row={inspected}/></>}
-      <h3>Paper portfolio</h3>
+      <h3 ref={paperHeading} tabIndex={-1}>Paper portfolio</h3>
       <p>Cash ${record.paper.cash.toFixed(2)} · Equity {record.paper.equity === null
         ? 'unavailable after an incomplete capture' : '$' + record.paper.equity.toFixed(2)}.</p>
       <ul>{record.paper.pending.map(order => <li key={'queue:' + order.ticker}>Queued BUY {order.ticker} for {order.entry_session} open.</li>)}

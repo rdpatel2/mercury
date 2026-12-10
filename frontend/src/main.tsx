@@ -346,7 +346,8 @@ const researchViews = [
 ] as const;
 
 function App() {
-  const [view, setView] = useState<'guide' | typeof researchViews[number][0]>('guide');
+  const [view, setView] = useState<'guide' | 'paper' | typeof researchViews[number][0]>('guide');
+  const activeResearchView = view === 'paper' ? 'experimental' : view;
   const api = import.meta.env.VITE_API_ORIGIN || 'http://127.0.0.1:8000';
   return <main>
     <h1>Market Anomaly Explorer</h1>
@@ -355,12 +356,12 @@ function App() {
       <button type="button" aria-pressed={view !== 'guide'}
         onClick={() => {if (view === 'guide') setView('pairs');}}>Research tools</button>
     </nav>
-    {view === 'guide' ? <GuidedExample openResearch={() => setView('pairs')}/> :
+    {view === 'guide' ? <GuidedExample openResearch={() => setView('pairs')} openPaperPortfolio={() => setView('paper')}/> :
       <nav className="controls research-nav" aria-label="Research views">
-        {researchViews.map(([key, label]) => <button key={key} type="button" aria-pressed={view === key}
+        {researchViews.map(([key, label]) => <button key={key} type="button" aria-pressed={activeResearchView === key}
           onClick={() => setView(key)}>{label}</button>)}
       </nav>}
-    {view === 'experimental' && <PairExperimental api={api}/>}
+    {activeResearchView === 'experimental' && <PairExperimental api={api} focusPaper={view === 'paper'}/>}
     {view === 'dashboard' && <PairDashboard api={api}/>}
     {view === 'pairs' && <PairScreen api={api}/>}
     {view === 'backtest' && <PairBacktest api={api}/>}

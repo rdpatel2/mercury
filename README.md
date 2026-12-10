@@ -22,7 +22,9 @@ npm ci
 npm run dev
 ```
 
-Open http://127.0.0.1:5173. Use **Pair screen** to scan the pilot or choose **Single-stock replay** and select **Explore**. The offline demos are synthetic. For real data, select **Yahoo Finance**. Select a historical date to bound the research and choose a sector ETF for a secondary benchmark. **Display outcomes** changes the horizon shown in the table and return paths while preserving the selected ranking horizon. The weighted 10th, median and 90th percentiles describe observed outcomes. Change the chart axes, select principal components, or switch between 2D and 3D to inspect the same matches from another view. **Export evidence** downloads parameters, snapshot identifiers, results and reason codes as JSON.
+Open http://127.0.0.1:5173. Select **Try a guided example** to explore simulated prices and record a prediction in the practice journal before revealing the outcome. The example runs without the API, and the journal is saved in the current browser.
+
+Under **Research tools**, use **Pair screen** to scan the pilot or choose **Single-stock replay** and select **Explore**. The offline demos are synthetic. For real data, select **Yahoo Finance**. Select a historical date to bound the research and choose a sector ETF for a secondary benchmark. **Display outcomes** changes the horizon shown in the table and return paths while preserving the selected ranking horizon. The weighted 10th, median and 90th percentiles describe observed outcomes. Change the chart axes, select principal components, or switch between 2D and 3D to inspect the same matches from another view. **Export evidence** downloads parameters, snapshot identifiers, results and reason codes as JSON.
 
 ## Screen for pair divergences
 
@@ -40,7 +42,7 @@ The **Experimental signals** tab shows gate results and historical evidence inde
 
 Open **Signals dashboard** and select **Refresh dashboard** to check the latest completed session. The validated BUY section stays empty until an independently validated model is available. The current candidates section identifies the lagging stocks, distinguishes new gaps from ongoing episodes, and summarizes completed trades for the same pair and lagging stock. Select a pair to inspect its price and gap charts.
 
-The profitable-divergence view lists completed five-session trades with a positive return after the chosen costs. The displayed denominator and mean include every completed trade in the evidence window. Use **Include losing and flat trades** to inspect the other outcomes. The default evidence window is the trailing year, and historical outcomes based on today's pilot membership remain exploratory.
+The completed trades view includes gains, losses, and flat outcomes. The displayed denominator and mean include every completed trade in the evidence window. Select **Show only profitable trades** to filter the ledger. The default evidence window is the trailing year, and historical outcomes based on today's pilot membership remain exploratory.
 
 ## Backtest the long leg
 

@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {guidedExample as example} from './guided-example-data';
 import {formatReturn, PairEvidenceCard} from './pair-evidence';
+import {PracticeJournal} from './practice-journal';
 import {ResearchChart} from './research-chart';
 
 const gains = example.cases.filter(row => row.net_return > 0);
@@ -20,7 +21,9 @@ const traces = [
 ];
 const layout = {xaxis: {type: 'date'}, yaxis: {title: 'Starting value = 100'}, showlegend: true};
 
-export function GuidedExample({openResearch}: {openResearch: () => void}) {
+export function GuidedExample({openResearch, openPaperPortfolio}: {
+  openResearch: () => void; openPaperPortfolio: () => void;
+}) {
   const [started, setStarted] = useState(false);
   const exampleHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -49,6 +52,7 @@ export function GuidedExample({openResearch}: {openResearch: () => void}) {
         </table></div>
         <p>In the losing case, both stocks fell over the holding period and the measured gap narrowed. A narrower gap can still leave you with a loss.</p>
       </section>
+      <PracticeJournal openPaperPortfolio={openPaperPortfolio}/>
       <button type="button" onClick={openResearch}>Open pair screen</button>
     </>}
   </div>;

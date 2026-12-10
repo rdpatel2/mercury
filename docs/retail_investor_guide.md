@@ -4,9 +4,11 @@ Use Mercury to find an unusual move, investigate what caused it, and see whether
 
 ## 1. Find a move to investigate
 
+If you're new to the app, open **Start here** and select **Try a guided example**. Look at the price chart, compare gains and losses from similar simulated cases, and record your own prediction before revealing the result.
+
 Open **Experimental signals** and select **Refresh experimental snapshot** after the market close. Check the capture date before treating an observation as current. If no recent capture is available, use **Pair screen → Screen pairs** to explore Yahoo Finance data, or choose **Offline demo** to learn the controls with synthetic data. See the [local setup instructions](../README.md#run-locally).
 
-Open a candidate and read the stock, its comparison peer, and the failed gates. A gap of **2 SD** means the fitted price relationship is unusually far from its recent norm. It does not tell you how likely the stock is to rebound. A candidate marked **Experimental BUY** passed its research rules. A candidate marked **ABSTAIN** gives you a reason to skip the paper entry. An empty list is a valid result.
+Open a candidate and read the stock, its comparison peer, and the failed gates. A gap of **2 SD** means the fitted price relationship is unusually far from its recent norm. It does not tell you how likely the stock is to rebound. A candidate marked **Experimental BUY** passed its research rules. A candidate marked **No paper trade** shows the first reason the rule skipped the paper entry. An empty list is a valid result.
 
 ## 2. Work out why the stock fell behind
 
@@ -20,7 +22,7 @@ Write down one reason the lagging stock might rise and one fact that would inval
 
 In the candidate’s details, look at **Expected five-session net return**, the **historical block interval**, and the analog table. The return is an estimate after the app’s modeled costs. The interval describes uncertainty in the historical estimate and does not bound your potential loss. Look at losing examples and check whether the estimate depends heavily on a few cases. Feature contributions show how the model’s matching weights changed the estimate. They don’t explain what caused the stock to move.
 
-Keep **spread convergence** and **stock return** separate. For example, suppose two stocks diverge and the laggard trades at $90. If the peer falls and closes the gap while the laggard stays at $90, buying the laggard earns zero before costs. Use **Pair backtest** to compare the stock’s net return with SPY over matching entry and exit dates. On **Signals dashboard**, select **Include losing and flat trades** when viewing previously profitable divergences so you can see what the winners were selected from.
+Keep **spread convergence** and **stock return** separate. For example, suppose two stocks diverge and the laggard trades at $90. If the peer falls and closes the gap while the laggard stays at $90, buying the laggard earns zero before costs. The evidence card in **Pair screen** compares the selected stock’s net return with SPY where both have opening prices for the same entry and exit dates. Use **Pair backtest** to compare results across the pilot. On **Signals dashboard**, **Completed historical trades** shows gains, losses, and flat outcomes by default.
 
 ## 4. Keep a paper record before risking money
 
