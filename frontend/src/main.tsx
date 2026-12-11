@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState, type FormEvent} from 'react';
+import {useEffect, useMemo, useRef, useState, type FormEvent} from 'react';
 import {createRoot} from 'react-dom/client';
 import Plotly from 'plotly.js-dist-min';
 import {PairScreen} from './pairs';
@@ -46,7 +46,7 @@ type Summary = {
   hit_rate: number | null; downside_frequency: number | null;
 };
 type Result = {
-  ticker: string; as_of: string; horizon: number; percentile: number; warning: string; decision: string;
+  ticker: string; as_of: string; horizon: number; percentile: number; warning: string;
   points: Point[]; analogs: Analog[]; raw_analogs: Analog[]; summary: Summary;
   raw_summary: Summary; sector_benchmark: string | null; data_status: string; mode: string;
   observation_count: number;
@@ -206,7 +206,8 @@ function Plot({points, analogs, observationCount, projection}: {
             <option key={key} value={key}>{metadata.title}</option>)}
         </select></label>)}
     </div>
-    <p>{points.length} of {observationCount ?? points.length} observations shown. Axes affect the display only.</p>
+    <p>{points.length} of {observationCount ?? points.length} trading days shown. Each dot represents one day for the selected stock.
+      {' '}Principal components combine that stock’s return, volume, and volatility features for display.</p>
     <div ref={target} className="plot" aria-label="Historical feature and analog plot"/>
     {chartError && <p role="status">The feature chart could not be drawn. The analog table remains available.</p>}
     {usePca && projection && <details>
@@ -260,7 +261,10 @@ function Replay({api}: {api: string}) {
       setBusy(false);
     }
   }
-  const analogs = result && (raw ? result.raw_analogs : result.analogs);
+  const analogs = useMemo(() => {
+    if (!result) return null;
+    return [...(raw ? result.raw_analogs : result.analogs)].sort((a, b) => b.date.localeCompare(a.date));
+  }, [result, raw]);
   const summary = result && (raw ? result.raw_summary : result.summary);
   function exportEvidence() {
     if (!result) return;
@@ -273,7 +277,8 @@ function Replay({api}: {api: string}) {
   }
   return <>
     <h2>Single-stock replay</h2>
-    <p>Find past days that resemble a stock’s move and compare what happened afterward.</p>
+    <p>Compare a stock with its own past. Replay finds days with similar stock returns, volume, and volatility under similar SPY conditions.</p>
+    <p className="muted">The outcomes show how the stock performed after those days and how it compared with SPY over the same holding periods.</p>
     <form ref={form} onSubmit={load}>
       <label>Source<select name="source" defaultValue="demo"><option value="demo">Offline demo</option><option value="yahoo">Yahoo Finance</option></select></label>
       <label>Ticker<input name="ticker" defaultValue="AAPL" required maxLength={10} list={pilot ? 'pilot-tickers' : undefined}/></label>
@@ -306,14 +311,14 @@ function Replay({api}: {api: string}) {
           <h3>{result.ticker} · {result.as_of}</h3>
           <button className="secondary-action" type="button" onClick={exportEvidence}>Export evidence</button>
         </div>
-        <p className="muted">{result.horizon}-session estimates · {result.decision}</p>
+        <p className="muted">{result.horizon}-session historical outcomes</p>
         <dl className="backtest-metrics">
           <div><dt>Similar dates</dt><dd>{summary.count}</dd></div>
-          <div><dt>Anomaly percentile</dt><dd>{result.percentile.toFixed(1)}</dd></div>
+          <div><dt>Unusual vs. the stock’s own history (percentile)</dt><dd>{result.percentile.toFixed(1)}</dd></div>
           <div><dt>Weighted difference vs SPY after costs</dt><dd>{percent(summary.net_mean_excess_return)}</dd></div>
         </dl>
       </div>
-      <h3>Similar dates</h3>
+      <h3>Similar dates <span className="muted">· newest first</span></h3>
       <div className="controls">
         <label className="checkbox"><input type="checkbox" checked={raw} onChange={event => setRaw(event.target.checked)}/> Include overlapping neighbors</label>
         <label>Display outcomes<select value={shownHorizon} onChange={event => setShownHorizon(Number(event.target.value))}>{horizons.map(h => <option key={h} value={h}>{h} sessions</option>)}</select></label>

@@ -19,7 +19,7 @@ const traces = [
   {x: example.days, y: example.peer_levels, name: example.peer, type: 'scatter', mode: 'lines',
     line: {dash: 'dash'}},
 ];
-const layout = {xaxis: {type: 'date'}, yaxis: {title: 'Starting value = 100'}, showlegend: true};
+const layout = {xaxis: {type: 'date'}, yaxis: {title: 'Oldest date = 100'}, showlegend: true};
 
 export function GuidedExample({openResearch, openPaperPortfolio}: {
   openResearch: () => void; openPaperPortfolio: () => void;
@@ -36,10 +36,10 @@ export function GuidedExample({openResearch, openPaperPortfolio}: {
       <p className="warning">Simulated example. The stocks, prices, and SPY comparison use synthetic data.</p>
       <section aria-label="What happened">
         <h3 ref={exampleHeading} tabIndex={-1}>{example.stock} fell behind {example.peer}</h3>
-        <p>Both lines start at 100 so you can compare their moves. On {example.featured.signal}, {example.stock} fell
+        <p>Both stocks are scaled to 100 on the oldest date. On {example.featured.signal}, {example.stock} fell
           {' '}{(-100 * example.stock_move).toFixed(2)}% while {example.peer} rose
           {' '}{(100 * example.peer_move).toFixed(2)}%.</p>
-        <ResearchChart traces={traces} layout={layout} label="Simulated stock prices starting at 100"/>
+        <ResearchChart traces={traces} layout={layout} label="Simulated stock prices, newest date first"/>
       </section>
       <PairEvidenceCard evidence={evidence} from={example.cases[0].signal} through={example.featured.signal}
         horizon={example.horizon} cost={example.round_trip_cost}/>

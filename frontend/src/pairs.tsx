@@ -85,7 +85,8 @@ export function PairPlot({pair, threshold}: {pair: Pair; threshold: number}) {
         type: 'line', xref: 'paper', x0: 0, x1: 1, y0: level, y1: level,
         line: {color: '#a64227', width: 1, dash: 'dash'},
       }))}}/>
-    <p>The gap is measured against the relationship fitted through the prior session. Dashed lines show the screen thresholds.</p>
+    <p>Dates run newest to oldest. Both stocks are scaled to 100 on the oldest shared date. The gap uses the relationship
+      fitted through the prior session, and dashed lines show the screen thresholds.</p>
   </section>;
 }
 

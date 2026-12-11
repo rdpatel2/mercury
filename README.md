@@ -70,7 +70,7 @@ Use **Prospective study** to plan and run the separate forward experiment that c
 
 ## Research conventions
 
-- Distance blends shrinkage-adjusted stock features with SPY trend and volatility. The defaults are 60% stock and 40% market. The 3D display uses stock features.
+- Single-stock replay matches the selected stock to dates in its own history. Distance blends stock return, volume, and volatility with SPY trend and volatility. The defaults are 60% stock and 40% market. Each dot in the feature chart represents a date for that stock, and its PCA option combines the stock's features. Outcome returns are compared with SPY and, when available, a sector ETF.
 - Next-session open is the entry. Exit is the open after the specified number of exchange sessions. Missing execution bars make an outcome unavailable. Returns use estimated adjusted opens, and the 20 bps cost is an exploratory assumption.
 - The default cohort selects the nearest eligible same-stock observations with nonoverlapping holding intervals. The raw cohort includes overlaps. Effective sample size describes weight concentration.
 - Exploratory replay displays outcomes with complete endpoint bars dated on or before the selected session. Hindsight also displays later endpoints for the same cohort and leaves the estimates unchanged. Strict replay returns an explicit error until a verified source is available.

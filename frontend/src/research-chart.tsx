@@ -1,7 +1,9 @@
 import {useEffect, useRef, useState} from 'react';
 import Plotly from 'plotly.js-dist-min';
 
-export function ResearchChart({traces, layout, label}: {traces: object[]; layout: object; label: string}) {
+type ChartLayout = Record<string, unknown> & {xaxis?: Record<string, unknown>};
+
+export function ResearchChart({traces, layout, label}: {traces: object[]; layout: ChartLayout; label: string}) {
   const target = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -11,9 +13,11 @@ export function ResearchChart({traces, layout, label}: {traces: object[]; layout
     setFailed(false);
     const render = async () => {
       try {
+        const options = structuredClone(layout);
+        if (options.xaxis?.type === 'date') options.xaxis.autorange = 'reversed';
         await Plotly.react(element, structuredClone(traces), {
           margin: {l: 66, r: 18, t: 16, b: 48}, legend: {orientation: 'h'},
-          ...structuredClone(layout),
+          ...options,
         }, {responsive: true});
       } catch {
         if (active) setFailed(true);
