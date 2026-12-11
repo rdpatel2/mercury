@@ -9,14 +9,22 @@ type Stock = {
 type Match = {
   date: string; score: number; universe_return: number | null; breadth: number | null;
   market_distance: number | null; entry_date: string; exit_date: string;
-  stock_return: number; gap_closed: number | null;
+  stock_return: number; net_trade: number; half_closed: boolean; gap_closed: number | null;
 };
-type Cohort = 'market_matched' | 'divergence_only';
+const cohorts = ['sector_path', 'market_matched', 'divergence_only'] as const;
+type Cohort = typeof cohorts[number];
+const cohortName = {sector_path: 'Market, sectors & gap path', market_matched: 'Broad market', divergence_only: 'Divergence only'};
+type Validation = {
+  from: string; through: string; eligible: number; common: number; hit_rate: number | null;
+  mean_net_trade: number | null; round_trip_cost: number; base_probability: number | null; base_brier: number | null;
+  methods: Record<Cohort, {covered: number; brier: number | null; mean_probability: number | null; calibration_cases: number}>;
+};
 type Report = {
   source: 'demo' | 'yahoo'; as_of: string; universe_size: number; covered: number;
   flag_threshold: number; holding_sessions: number; lookback: number; factor_count: number;
-  training_variance_explained: number; fit_observations: number; model_error: number; peer_error: number;
+  training_variance_explained: number; fit_observations: number; model_error: number; factor_error: number; peer_error: number;
   market: {return: number; breadth: number; dispersion: number; five_day_average: number};
+  probabilities: Record<Cohort, number | null>; validation: Validation; residual_peers: string[];
   points: Stock[]; selected_ticker: string; matches: Record<Cohort, Match[]>;
 };
 type Scan = {source: string; as_of: string; ticker?: string};
@@ -69,46 +77,69 @@ function UniverseBubble({points, threshold, onSelect}: {
   </div>;
 }
 
-function MatchEvidence({matches, hold}: {matches: Report['matches']; hold: number}) {
-  const [cohort, setCohort] = useState<Cohort>('market_matched');
-  const rows = matches[cohort];
-  return <section>
-    <h3>Similar cases</h3>
-    <p className="muted">Same stock and a similar signed score. Stock returns run from the next open to the open
-      {' '}{hold} trading days later, before costs. Gap closure is measured separately through the exit close.</p>
+function ValidationEvidence({result}: {result: Validation}) {
+  return <details className="disclosure"><summary>How accurate were the estimates?</summary>
+    <p>The model was tested on {result.eligible} completed stock signals from {result.from} through {result.through}.
+      {' '}Coverage counts the signals each method could score. All methods produced estimates on {result.common} of them.</p>
+    {result.common > 0 && <p>On those shared signals, {percent(result.hit_rate)} of gaps closed by half.
+      {' '}The Brier score measures probability error on those same signals. Lower is better.</p>}
     <div className="table-wrap"><table><thead><tr>
-      <th scope="col">Match criteria</th><th scope="col">Cases</th><th scope="col">Average stock return</th><th scope="col">Gap moved closer</th>
-    </tr></thead><tbody>{(['market_matched', 'divergence_only'] as const).map(key => {
-      const sample = matches[key];
-      const comparable = sample.filter(row => row.gap_closed !== null);
-      return <tr key={key}>
-        <td>{key === 'market_matched' ? 'Similar market' : 'Divergence only'}</td>
-        <td>{sample.length}</td>
-        <td>{formatReturn(sample.length ? sample.reduce((sum, row) => sum + row.stock_return, 0) / sample.length : null)}</td>
-        <td>{comparable.length ? `${comparable.filter(row => (row.gap_closed ?? 0) > 0).length} / ${comparable.length}` : '—'}</td>
-      </tr>;
-    })}</tbody></table></div>
+      <th scope="col">Method</th><th scope="col">Coverage</th><th scope="col">Average estimate</th><th scope="col">Brier score</th>
+    </tr></thead><tbody>{cohorts.map(key => <tr key={key}>
+      <td>{cohortName[key]}</td><td>{result.methods[key].covered} / {result.eligible}</td>
+      <td>{percent(result.methods[key].mean_probability)}</td><td>{result.methods[key].brier?.toFixed(4) ?? '—'}</td>
+    </tr>)}
+      <tr><td>Earlier overall closure rate</td><td>—</td><td>{percent(result.base_probability)}</td>
+        <td>{result.base_brier?.toFixed(4) ?? '—'}</td></tr>
+    </tbody></table></div>
+    <p className="muted">The earlier overall rate gives every stock the same estimate.
+      {' '}Buying laggards and shorting leaders on the shared signals averaged {formatReturn(result.mean_net_trade)} per trade
+      after {percent(result.round_trip_cost)} in costs. Positions can overlap.</p>
+  </details>;
+}
+
+function MatchEvidence({report, selected}: {report: Report; selected: Stock}) {
+  const [cohort, setCohort] = useState<Cohort>('sector_path');
+  const rows = report.matches[cohort];
+  const chance = report.probabilities[cohort];
+  return <section>
+    <h3>Did similar gaps close?</h3>
+    <p>Compare earlier {selected.ticker} moves with a similar divergence in the same direction.</p>
     <div className="controls" role="group" aria-label="Historical comparison">
-      {(['market_matched', 'divergence_only'] as const).map(key => (
+      {cohorts.map(key => (
         <button type="button" key={key} className={cohort === key ? undefined : 'secondary-action'}
           aria-pressed={cohort === key} onClick={() => setCohort(key)}>
-          {key === 'market_matched' ? 'Similar market' : 'Divergence only'} ({matches[key].length})
+          {cohortName[key]} ({report.matches[key].length})
         </button>
       ))}
     </div>
-    {rows.length ? <>
-      {rows.length < 5 && <p className="muted">Small sample. A few outcomes can shift the average substantially.</p>}
+    <div className="result-summary">
+      <dl className="backtest-metrics">
+        <div><dt>Chance the gap closes by half within {report.holding_sessions} sessions</dt><dd>{percent(chance)}</dd></div>
+        <div><dt>Similar cases that closed by half</dt><dd>{rows.length ? `${rows.filter(r => r.half_closed).length} / ${rows.length}` : '—'}</dd></div>
+        <div><dt>Average net {selected.score < 0 ? 'long' : 'short'} return</dt>
+          <dd>{formatReturn(rows.length ? rows.reduce((sum, row) => sum + row.net_trade, 0) / rows.length : null)}</dd></div>
+      </dl>
+      {chance === null && <p className="muted">{Math.abs(selected.score) < report.flag_threshold
+        ? `Estimates cover flagged moves with an absolute score of at least ${report.flag_threshold}.`
+        : 'An estimate needs at least three completed matches and 30 earlier calibration cases for this method.'}</p>}
+      {rows.length > 0 && rows.length < 5 && <p className="muted">Small sample. One outcome can shift the average substantially.</p>}
+    </div>
+    {rows.length ? <details className="disclosure"><summary>Inspect {rows.length} historical {rows.length === 1 ? 'case' : 'cases'}</summary>
+      <p>Gap closure tracks how much of the original difference remains at each close, using the original peer model.
+        The trade enters at the next adjusted open and exits {report.holding_sessions} sessions later.
+        Net returns buy laggards or short leaders and deduct {percent(report.validation.round_trip_cost)} round trip.</p>
       <div className="table-wrap"><table><thead><tr>
-        <th scope="col">Signal date</th><th scope="col">Score</th><th scope="col">Universe move</th>
-        <th scope="col">Stocks up</th><th scope="col">Market distance</th>
-        <th scope="col">Stock return</th><th scope="col">Gap closed</th>
+        <th scope="col">Signal date</th><th scope="col">Score</th><th scope="col">Peer market move</th><th scope="col">Half closed within {report.holding_sessions} sessions?</th>
+        <th scope="col">Gap closed at exit close</th><th scope="col">Stock return</th><th scope="col">Net trade</th>
       </tr></thead><tbody>{rows.map(row => <tr key={row.date}>
         <td>{row.date}</td><td>{row.score.toFixed(2)}</td><td>{formatReturn(row.universe_return)}</td>
-        <td>{percent(row.breadth)}</td><td>{row.market_distance?.toFixed(2) ?? '—'}</td>
+        <td>{row.half_closed ? 'Yes' : 'No'}</td><td>{percent(row.gap_closed)}</td>
         <td title={`${row.entry_date} open to ${row.exit_date} open`}>{formatReturn(row.stock_return)}</td>
-        <td>{percent(row.gap_closed)}</td>
+        <td>{formatReturn(row.net_trade)}</td>
       </tr>)}</tbody></table></div>
-    </> : <p>No cases cleared the similarity filters with completed outcomes by this screen date.</p>}
+    </details> : <p>No cases met these criteria with a completed outcome by the screen date.</p>}
+    <ValidationEvidence result={report.validation}/>
   </section>;
 }
 
@@ -129,6 +160,7 @@ export function UniverseDivergence({api}: {api: string}) {
         const response = await fetch(`${api}/v1/universe/divergence?${parameters}`, {signal: controller.signal});
         const data = await response.json();
         if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Check the selected date.');
+        if (!data.validation) throw new Error('Restart the local API to load the updated divergence model.');
         if (!controller.signal.aborted) setReport(data);
       } catch (failure) {
         if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : 'Could not load universe divergence.');
@@ -178,10 +210,11 @@ export function UniverseDivergence({api}: {api: string}) {
           <div><dt>Stocks scored</dt><dd>{report.covered} / {report.universe_size}</dd></div>
           <div><dt>Average move</dt><dd>{formatReturn(report.market.return)}</dd></div>
           <div><dt>Stocks up</dt><dd>{percent(report.market.breadth)}</dd></div>
-          <div><dt>Average fit error</dt><dd>{percent(report.model_error)}</dd></div>
+          <div><dt>Peer-basket error</dt><dd>{percent(report.model_error)}</dd></div>
+          <div><dt>Factors alone</dt><dd>{percent(report.factor_error)}</dd></div>
           <div><dt>Simple peer error</dt><dd>{percent(report.peer_error)}</dd></div>
         </dl>
-        {report.model_error >= report.peer_error && <p>The factor model did not improve on the simple peer estimate over the recent comparison window.</p>}
+        {report.model_error >= report.peer_error && <p>The peer-basket model did not improve on the simple peer estimate over the recent comparison window.</p>}
       </div>
       <div className="universe-layout">
         <UniverseBubble points={report.points} threshold={report.flag_threshold} onSelect={selectStock}/>
@@ -214,14 +247,19 @@ export function UniverseDivergence({api}: {api: string}) {
           <div><dt>Divergence score</dt><dd>{selected.score.toFixed(2)}</dd></div>
         </dl>
       </div>
-      <MatchEvidence key={selected.ticker} matches={report.matches} hold={report.holding_sessions}/>
+      <MatchEvidence key={selected.ticker} report={report} selected={selected}/>
       <details className="disclosure"><summary>How the score and matches work</summary>
         <p>{report.factor_count} factors fitted over the prior {report.lookback} sessions explained
           {' '}{percent(report.training_variance_explained)} of the variance in the fitting window. The fit error above compares
           {' '}{report.fit_observations.toLocaleString()} past stock-days with an equal-weight peer baseline using log returns.</p>
+        <p>{report.residual_peers.length
+          ? `Additional peers used for ${selected.ticker} on this date include ${report.residual_peers.join(', ')}.`
+          : `${selected.ticker} used the shared factors alone on this date.`}</p>
         <p>The expected move excludes the selected stock from the day’s factor estimate. The score scales the difference by
           that stock’s typical prior model error. Market matching compares the universe’s average daily move, five-day trend,
-          share of stocks rising, and spread of returns. Opposite market directions can match when overall moves are close.</p>
+          share of stocks rising, and spread of returns, all measured without the selected stock. Sector and gap-path
+          matching also compares sector-relative moves, recent divergence scores, and unusual volume.
+          Opposite market directions can match when overall moves are close.</p>
       </details>
     </>}
   </>;

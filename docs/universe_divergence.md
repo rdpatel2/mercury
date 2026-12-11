@@ -1,19 +1,47 @@
 # Universe divergence
 
-Open **Research tools → Find divergences → Universe divergence**. **Simulated data** generates 24 stocks with shared moves and planted divergences. **Yahoo Finance pilot** uses the existing frozen holdings and saved price snapshots. Only completed exchange sessions enter the model.
+Open **Research tools → Find divergences → Universe divergence**. Screen a date and select a stock in the chart, ranking, or stock picker. Simulated data has 24 stocks with planted gaps. The Yahoo Finance pilot uses a frozen holdings list and saved daily price snapshots.
 
-## Model and market comparison
+## What move did peers imply?
 
-Each row of the training matrix is a trading session, and each column is a stock’s adjusted close-to-close log return. The model fits three principal components on the previous 120 sessions after centering and scaling each stock. On the screen date, it estimates the shared move separately for each stock using all other covered stocks. The divergence score divides the resulting log-return difference by a robust scale estimated from the stock’s preceding rolling prediction errors. The chart displays the first two factor exposures on the horizontal axes and the signed score vertically. The ±2 band is a display threshold.
+Each row of the training matrix is a trading session and each column is a stock’s adjusted close-to-close log return. Mercury fits three principal components on the previous 120 sessions after centering and scaling each stock. On the signal date it estimates the common move from the other observed stocks. A stock’s own move cannot change its expected return.
 
-The **Average fit error** and **Simple peer error** compare the same stock-days over the preceding 60 sessions. The simple baseline uses the equal-weighted return of the other observed stocks. These figures measure how well the model explains the selected stock given the other stocks’ moves on the same day. Variance explained in the training window is shown separately.
+For each stock, Mercury selects up to three peers whose training residuals have an absolute correlation of at least 0.20 with its residual. It fits a ridge regression on their residual moves, calculating both sides with the target excluded from the common-factor estimate. The ridge penalty equals the training sum of squares for each active peer. If an active peer is missing on the signal date, Mercury uses the common factors alone. The stock detail identifies the additional peers actually used.
 
-The residual approach follows the research direction in [Avellaneda and Lee’s study of PCA and sector ETF signals](https://math.nyu.edu/~avellane/AvellanedaLeeStatArb20090616.pdf). Mercury uses a fixed three-factor model and excludes the scored stock when estimating that day’s shared move. Published trading results refer to the authors’ strategy and sample. [Kenneth French’s daily industry portfolios](https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.HTML) provide a reference for evaluating sector benchmarks in a later validation. [Harvey, Liu and Zhu’s work on multiple testing](https://www.nber.org/papers/w20592) motivates freezing settings before evaluating a held-out trading period.
+The divergence score divides the unexplained return by a robust scale from the stock’s previous 60 daily model errors. The horizontal chart axes show two factor exposures. Height shows signed divergence. A score at or below −2 flags a laggard and a score at or above +2 flags a leader. The fit-error figures compare the basket, factors alone, and an equal-weight average of other stocks across identical stock-days in the preceding 60 sessions. They measure same-day fit given observed peer returns.
 
-## Historical matches and outcomes
+Research on sparse covariance after removing common factors motivated the peer basket. The implementation uses per-stock ridge regressions. PCA residuals, sector moves, and volume also appear in empirical research on U.S. equity convergence. [Fan, Liao and Mincheva](https://arxiv.org/abs/1201.0175) · [Avellaneda and Lee](https://math.nyu.edu/~avellane/AvellanedaLeeStatArb20090616.pdf)
 
-Both comparisons use the selected stock and look back up to 252 sessions. Eligible dates have the same sign and a score within 0.75 of the screen-date score. **Divergence only** ranks by score distance. **Similar market** also compares the universe's daily average return, five-day average, breadth, and dispersion. Each feature is scaled using prior sessions, and the method excludes cases beyond the market-distance cutoff. Near-flat sessions on opposite sides of zero can match. Each cohort shows up to ten cases with nonoverlapping holding periods.
+## Which past gaps resembled this one?
 
-The modeled stock return runs from the next adjusted open to the adjusted open five sessions later, before costs. Only exits on or before the screen date are eligible. Convergence freezes the signal-date fit, then tracks the cumulative log-return difference through the exit close. A zero residual on a later day leaves the existing gap intact. The percentage closed can be negative when the gap widens.
+All three comparisons start with the same stock, direction, and a score within 0.75 of today’s. They look back up to 252 sessions and require completed outcomes. Each selects up to ten cases with nonoverlapping open-to-open holding periods.
 
-Historical screens use the current frozen pilot membership, and historical quote revisions are unverified. This first release shows historical evidence for a selected stock and the more restrictive comparison group. A universe-wide strategy backtest, net long and short performance, and held-out validation are separate milestones.
+| Comparison | What determines similarity |
+| --- | --- |
+| Divergence only | Distance between signed divergence scores |
+| Broad market | Score distance plus the universe’s return, breadth, dispersion, and five-session average return |
+| Market, sectors & gap path | Score distance plus broad market movement, sector returns relative to the peer market, and the stock’s path into the gap |
+
+The market and sector calculations exclude the selected stock. The path uses the previous three scores’ sum, today’s change from their directional extreme, and log volume relative to the prior 20-session median. Each feature is scaled using earlier dates. Distances are continuous, so dates with opposite market signs can match. Each context-aware method applies a maximum standardized context distance of 1.5. Missing required context makes a date ineligible for that method.
+
+## What counts as convergence?
+
+Freeze the signal-date peer model and accumulate its daily log-return errors. A **half closure** occurs if the absolute remaining gap is at most half the original gap at any of the next five closes. A temporary recovery counts even if the gap subsequently reopens. A later day with zero error preserves the outstanding gap.
+
+The case table also shows the fraction closed at the **exit close** and the separate **trade return**. A trade buys a laggard or shorts a leader at the next adjusted open, exits five sessions later at the adjusted open, and deducts the project’s 0.20% round-trip cost assumption. The exit close falls one session after the half-closure window. Trades use single-stock exposure without a peer hedge or separate borrow fees. The average per trade can include overlapping signals and does not represent a compounded portfolio return.
+
+## How are probability estimates tested?
+
+Three chronological 60-session blocks pool flagged stock signals across the universe. The interval between blocks allows the previous block’s outcomes to mature. Every historical forecast can use only matches whose exits were known by that forecast date.
+
+1. **Choose distance weights.** Compare equal weights for market, sector and path with doubling either sector or path weight. Minimize probability error across training signals covered by all three choices. Fewer than 30 comparable cases keeps equal weights.
+2. **Calibrate separately.** For each method, the starting estimate is the fraction of matched cases that closed by half, with one success and one failure added. Four equal-width probability bins use earlier closure frequencies to adjust this estimate, with ten observations’ weight retained on the starting estimate. Publishing a probability requires a flagged move, three completed matches and 30 calibration forecasts for that method.
+3. **Test on later dates.** Freeze the chosen weights and calibration bins. Show prediction coverage for every method, then calculate mean probability, observed closure rate and Brier score (mean squared probability error) on the identical signals all three methods could score. The constant benchmark uses the overall closure rate from the calibration block with the same one-success, one-failure smoothing. The net trade result uses the same held-out signals.
+
+The screen’s test window is relative to the chosen date. Overlapping screens reuse history. The pilot uses current frozen membership and historical quotes may have been revised. These comparisons measure retrospective performance on that universe. [Probability calibration](https://scikit-learn.org/stable/modules/calibration.html) · [Harvey, Liu and Zhu on multiple testing](https://www.nber.org/papers/w20592)
+
+### Pilot check on December 10, 2026
+
+Using the locally saved Yahoo pilot, 99 of 100 stocks received scores. Over the prior 60 sessions the basket’s mean absolute log-return error was 0.01175, versus 0.01375 for factors alone and 0.01830 for equal-weight peers.
+
+The later test block covered September 9 through December 2, with 507 completed flagged signals. The sector-and-path method issued 296 estimates, broad-market matching issued 325, and divergence alone issued 412. All three covered 280 signals. On those same signals, the respective Brier scores were 0.2535, 0.2580, and 0.2575. The earlier overall closure rate scored 0.2546. The sector-and-path estimate averaged 41.5%, while 47.1% of gaps closed by half. The small probability-error improvement in this one window leaves its persistence across other universes and periods open.
