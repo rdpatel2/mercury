@@ -19,62 +19,118 @@ type Validation = {
   mean_net_trade: number | null; round_trip_cost: number; base_probability: number | null; base_brier: number | null;
   methods: Record<Cohort, {covered: number; brier: number | null; mean_probability: number | null; calibration_cases: number}>;
 };
+type Movement = {ahead?: number; lagging?: number; sector: string | null; members: number; day: number | null; week: number | null;
+  month: number | null; daily: (number | null)[]};
+type SectorResult = Movement & {sector: string; ahead: number; lagging: number};
+
 type Report = {
   source: 'demo' | 'yahoo'; as_of: string; universe_size: number; covered: number;
   flag_threshold: number; holding_sessions: number; lookback: number; factor_count: number;
   training_variance_explained: number; fit_observations: number; model_error: number; factor_error: number; peer_error: number;
   market: {return: number; breadth: number; dispersion: number; five_day_average: number};
   probabilities: Record<Cohort, number | null>; validation: Validation; residual_peers: string[];
+  sector: string | null; sector_choices: string[];
+  movement: Movement[]; movement_dates: string[];
   points: Stock[]; selected_ticker: string; matches: Record<Cohort, Match[]>;
 };
-type Scan = {source: string; as_of: string; ticker?: string};
+type Scan = {source: string; as_of: string; sector?: string | null; ticker?: string};
 
 const percent = (n: number | null) => n === null ? '—' : (100 * n).toFixed(1) + '%';
 const band = (score: number, edge: number) => score <= -edge ? 'Lagging' : score >= edge ? 'Ahead' : 'Within range';
+const gridAxis = {
+  color: '#bdd2e3', gridcolor: '#31485e', zerolinecolor: '#577188',
+  showbackground: false, tickfont: {size: 12}, nticks: 4,
+};
 const chartLayout = {
-  margin: {l: 0, r: 0, b: 0, t: 0}, legend: {orientation: 'h', x: 0, y: 1},
+  margin: {l: 3, r: 3, b: 8, t: 5}, showlegend: false, paper_bgcolor: 'rgba(0,0,0,0)',
+  font: {family: 'system-ui, sans-serif', color: '#e8f4ff'},
+  modebar: {bgcolor: '#14283b', color: '#c0d9e9', activecolor: '#64e3fa'},
+  hoverlabel: {bgcolor: '#14283b', bordercolor: '#6f92ac', font: {color: '#f3f9ff'}},
   scene: {
-    xaxis: {title: 'Factor 1 exposure'}, yaxis: {title: 'Factor 2 exposure'},
-    zaxis: {title: 'Divergence score'}, aspectmode: 'cube',
+    bgcolor: 'rgba(0,0,0,0)', aspectmode: 'cube',
+    camera: {eye: {x: 1.31, y: 1.40, z: .85}},
+    xaxis: {...gridAxis, title: 'Factor 1'}, yaxis: {...gridAxis, title: 'Factor 2'},
+    zaxis: {...gridAxis, title: 'Divergence', nticks: 6},
   },
 };
+const pointStyles = [
+  {label: 'Lagging', mark: '◆', color: '#ff7186', symbol: 'diamond', size: 7},
+  {label: 'Within range', mark: '●', color: '#9db8ce', symbol: 'circle', size: 4},
+  {label: 'Ahead', mark: '✚', color: '#54f2a6', symbol: 'cross', size: 8},
+];
 
-function UniverseBubble({points, threshold, onSelect}: {
-  points: Stock[]; threshold: number; onSelect: (ticker: string) => void;
-}) {
+function UniverseBubble({report, onSelect}: {report: Report; onSelect: (ticker: string) => void}) {
+  const {points, flag_threshold: threshold, selected_ticker: selected} = report;
   const traces = useMemo(() => {
     const radius = Math.max(...points.map(point => Math.hypot(point.factor_1, point.factor_2))) * 1.06;
-    const angles = Array.from({length: 41}, (_, i) => i * Math.PI / 20);
+    const angles = Array.from({length: 81}, (_, i) => i * Math.PI / 40);
     const x = angles.map(angle => radius * Math.cos(angle));
     const y = angles.map(angle => radius * Math.sin(angle));
-    const groups = [
-      {label: 'Within range', color: '#547287', symbol: 'circle', size: 5},
-      {label: 'Lagging', color: '#e32245', symbol: 'diamond', size: 8},
-      {label: 'Ahead', color: '#008b51', symbol: 'cross', size: 8},
-    ];
+    const guides = {showlegend: false, hoverinfo: 'skip'};
+    const outliers = points.filter(point => Math.abs(point.score) >= threshold);
     return [
-      {type: 'surface', x: [x, x], y: [y, y],
-        z: [angles.map(() => -threshold), angles.map(() => threshold)],
-        colorscale: [[0, '#81a8ba'], [1, '#81a8ba']], opacity: 0.16,
-        showscale: false, hoverinfo: 'skip'},
-      ...[-threshold, threshold].map(score => ({
-        type: 'scatter3d', mode: 'lines', x, y, z: angles.map(() => score),
-        showlegend: false, hoverinfo: 'skip', line: {color: '#81a8ba', width: 2},
+      {type: 'surface', x: [x, x], y: [y, y], ...guides,
+        z: [-threshold, threshold].map(z => angles.map(() => z)),
+        colorscale: [[0, '#517ba9'], [.52, '#244366'], [1, '#64c8df']], opacity: .14, showscale: false},
+      ...[-threshold, 0, threshold].map(score => ({
+        type: 'scatter3d', mode: 'lines', x, y, z: angles.map(() => score), ...guides,
+        line: {color: score === 0 ? '#567287' : '#8cd4e9', width: score === 0 ? 1 : 3},
       })),
-      ...groups.map(group => {
+      {type: 'scatter3d', mode: 'lines', ...guides,
+        x: outliers.flatMap(p => [p.factor_1, p.factor_1, null]),
+        y: outliers.flatMap(p => [p.factor_2, p.factor_2, null]),
+        z: outliers.flatMap(p => [Math.sign(p.score) * threshold, p.score, null]),
+        line: {color: '#97aabd', width: 2}},
+      ...pointStyles.map(group => {
         const data = points.filter(point => band(point.score, threshold) === group.label);
         return {
-          type: 'scatter3d', mode: 'markers', name: group.label, customdata: data.map(point => point.ticker),
-          x: data.map(point => point.factor_1), y: data.map(point => point.factor_2), z: data.map(point => point.score),
-          marker: {color: group.color, symbol: group.symbol, size: group.size},
-          hovertemplate: '%{customdata}<br>Divergence %{z:.2f}<extra>%{fullData.name}</extra>',
+          type: 'scatter3d', mode: 'markers+text', name: group.label, customdata: data.map(p => p.ticker),
+          x: data.map(p => p.factor_1), y: data.map(p => p.factor_2), z: data.map(p => p.score),
+          text: data.map(p => p.ticker === selected ? p.ticker : ''), textposition: 'top center',
+          textfont: {color: '#ffffff', size: 13}, marker: {symbol: group.symbol, size: group.size, color: group.color},
+          hovertemplate: '<b>%{customdata}</b><br>%{fullData.name} · %{z:.2f}<extra></extra>',
         };
       }),
     ];
-  }, [points, threshold]);
-  return <div className="universe-bubble">
+  }, [points, threshold, selected]);
+  return <figure className="universe-bubble">
+    <figcaption><strong>{report.sector ?? 'Full universe'}</strong><time>{report.as_of}</time></figcaption>
     <ResearchChart traces={traces} layout={chartLayout} label="3D universe divergence bubble" onPointClick={onSelect}/>
-  </div>;
+    <ul className="bubble-key" aria-label="Divergence counts">{pointStyles.map(style => <li key={style.label}>
+      <span aria-hidden="true" style={{color: style.color}}>{style.mark}</span>
+      {points.filter(p => band(p.score, threshold) === style.label).length} {style.label.toLowerCase()}
+    </li>)}</ul>
+  </figure>;
+}
+
+function MovementTable({report, visited, onSector, busy}: {
+  report: Report; visited: SectorResult[]; onSector: (sector: string) => void; busy: boolean;
+}) {
+  const rows = report.sector ? visited : report.movement;
+  const scale = Math.max(.0001, ...rows.flatMap(r => r.daily.map(value => Math.abs(value ?? 0))));
+  return <details className="disclosure" open={report.sector ? true : undefined} key={report.sector ?? 'all'}>
+    <summary>{report.sector ? 'Compare inspected miniverses' : 'Compare sector movement'}</summary>
+    <p className="muted">Equal-weight returns through {report.as_of}. Daily bars share a scale, newest first.
+      {report.sector ? ' Counts show stocks outside each sector’s own range.'
+        : ' Rows use members of the full universe. Open a sector to fit its expanded peer group.'}</p>
+    <div className="table-wrap"><table><thead><tr>
+      <th scope="col">Universe</th><th scope="col">Members</th><th scope="col">Last 20 sessions</th>
+      <th scope="col">1 session</th><th scope="col">5 sessions</th><th scope="col">20 sessions</th>
+      {report.sector && <><th scope="col">Lagging</th><th scope="col">Ahead</th></>}
+    </tr></thead><tbody>{rows.map(row => <tr key={row.sector ?? 'all'}>
+      <td>{row.sector && row.sector !== report.sector
+        ? <button type="button" className="date-link" disabled={busy} onClick={() => onSector(row.sector!)}>{row.sector}</button>
+        : row.sector ?? 'Full universe'}</td>
+      <td>{row.members}</td>
+      <td><div className="movement-strip" role="img" aria-label={row.daily.map((v,i) =>
+        report.movement_dates[i] + ' ' + formatReturn(v)).join(', ')}>
+        {row.daily.map((v,i) => <span key={i} title={report.movement_dates[i] + ' · ' + formatReturn(v)}>
+          {v !== null && <i className={v < 0 ? 'down' : 'up'} style={{height: Math.max(1, Math.abs(v) / scale * 17)}}/>}
+        </span>)}</div></td>
+      {[row.day, row.week, row.month].map((move, i) => <td className="movement-value" key={i}>{formatReturn(move)}</td>)}
+      {report.sector && <><td>{row.lagging}</td><td>{row.ahead}</td></>}
+    </tr>)}</tbody></table></div>
+  </details>;
 }
 
 function ValidationEvidence({result}: {result: Validation}) {
@@ -146,6 +202,7 @@ function MatchEvidence({report, selected}: {report: Report; selected: Stock}) {
 export function UniverseDivergence({api}: {api: string}) {
   const [scan, setScan] = useState<Scan | null>(null);
   const [report, setReport] = useState<Report | null>(null);
+  const [visited, setVisited] = useState<SectorResult[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -154,14 +211,24 @@ export function UniverseDivergence({api}: {api: string}) {
     const controller = new AbortController();
     const parameters = new URLSearchParams({source: scan.source});
     if (scan.as_of) parameters.set('as_of', scan.as_of);
+    if (scan.sector) parameters.set('sector', scan.sector);
     if (scan.ticker) parameters.set('ticker', scan.ticker);
     void (async () => {
       try {
         const response = await fetch(`${api}/v1/universe/divergence?${parameters}`, {signal: controller.signal});
         const data = await response.json();
         if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Check the selected date.');
-        if (!data.validation) throw new Error('Restart the local API to load the updated divergence model.');
-        if (!controller.signal.aborted) setReport(data);
+        if (!data.movement_dates || !data.sector_choices) throw new Error('Restart the local API to load the updated divergence model.');
+        if (controller.signal.aborted) return;
+        const next: Report = data;
+        setReport(next);
+        if (next.sector) {
+          const local = {...next.movement[0], sector: next.sector,
+            ahead: next.points.filter(p => p.score >= next.flag_threshold).length,
+            lagging: next.points.filter(p => p.score <= -next.flag_threshold).length};
+          setVisited(previous => [...previous.filter(row => row.sector !== local.sector), local]
+            .sort((a,b) => a.sector.localeCompare(b.sector)));
+        }
       } catch (failure) {
         if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : 'Could not load universe divergence.');
       } finally {
@@ -177,15 +244,24 @@ export function UniverseDivergence({api}: {api: string}) {
     setError('');
     setBusy(true);
     setReport(null);
-    setScan({source: String(inputs.get('source')), as_of: String(inputs.get('as_of'))});
+    const source = String(inputs.get('source'));
+    setVisited([]);
+    setScan({source, as_of: String(inputs.get('as_of')), sector: source === report?.source ? report.sector : null});
   }
 
   const selectStock = useCallback((ticker: string) => {
     if (!report || ticker === report.selected_ticker || busy) return;
     setError('');
     setBusy(true);
-    setScan({source: report.source, as_of: report.as_of, ticker});
+    setScan({source: report.source, as_of: report.as_of, sector: report.sector, ticker});
   }, [busy, report]);
+  function selectSector(sector: string) {
+    if (!report || busy) return;
+    setError('');
+    setBusy(true);
+    setScan({source: report.source, as_of: report.as_of, sector: sector || null});
+  }
+
   const selected = report?.points.find(point => point.ticker === report.selected_ticker);
 
   return <>
@@ -198,28 +274,31 @@ export function UniverseDivergence({api}: {api: string}) {
       <label>Screen date (optional)<input type="date" name="as_of"/></label>
       <button disabled={busy}>Screen universe</button>
     </form>
-    {busy && <p role="status">{scan?.ticker ? `Finding matches for ${scan.ticker}…` : 'Fitting the universe and scoring stocks…'}</p>}
+    {busy && <p role="status">{scan?.ticker ? `Finding matches for ${scan.ticker}…` : `Fitting ${scan?.sector ?? 'the universe'} and scoring stocks…`}</p>}
     {error && <p role="alert">{error}</p>}
     {report && selected && <>
       <p className="warning">{report.source === 'demo' ? 'Simulated prices with planted divergences.' :
         'Historical Yahoo data uses the current pilot membership and may have been revised.'}
         {' '}Colors show relative moves for research.</p>
       <div className="result-summary">
-        <h3>Universe on {report.as_of}</h3>
+        <div className="result-heading scope-heading">
+          <h3>{report.sector ? 'Sector miniverse' : 'Universe overview'}</h3>
+          <label>Peer universe<select disabled={busy} value={report.sector ?? ''}
+            onChange={event => selectSector(event.target.value)}>
+            <option value="">Full universe</option>{report.sector_choices.map(name =>
+              <option key={name} value={name}>{name}</option>)}
+          </select></label>
+        </div>
         <dl className="backtest-metrics">
           <div><dt>Stocks scored</dt><dd>{report.covered} / {report.universe_size}</dd></div>
           <div><dt>Average move</dt><dd>{formatReturn(report.market.return)}</dd></div>
           <div><dt>Stocks up</dt><dd>{percent(report.market.breadth)}</dd></div>
-          <div><dt>Peer-basket error</dt><dd>{percent(report.model_error)}</dd></div>
-          <div><dt>Factors alone</dt><dd>{percent(report.factor_error)}</dd></div>
-          <div><dt>Simple peer error</dt><dd>{percent(report.peer_error)}</dd></div>
         </dl>
-        {report.model_error >= report.peer_error && <p>The peer-basket model did not improve on the simple peer estimate over the recent comparison window.</p>}
       </div>
       <div className="universe-layout">
-        <UniverseBubble points={report.points} threshold={report.flag_threshold} onSelect={selectStock}/>
+        <UniverseBubble report={report} onSelect={selectStock}/>
         <div className="result-summary">
-          <h3>Largest moves</h3>
+          <h3>{report.sector ? 'Largest sector divergences' : 'Largest divergences'}</h3>
           <ul className="universe-ranked">{report.points.slice(0, 6).map(point => (
             <li key={point.ticker}>
               <button type="button" className="date-link" disabled={busy} aria-pressed={selected.ticker === point.ticker}
@@ -230,7 +309,9 @@ export function UniverseDivergence({api}: {api: string}) {
         </div>
       </div>
       <p className="muted">Each dot is one stock. The horizontal axes show how it moves with two shared factors.
-        {' '}Height shows the signed divergence score. The shaded range spans ±{report.flag_threshold}.</p>
+        {' '}Height shows divergence from {report.sector ? 'sector' : 'universe'} peers.
+        The bright rings mark ±{report.flag_threshold}. Drag to rotate and select a stock to inspect it.</p>
+      <MovementTable report={report} visited={visited} onSector={selectSector} busy={busy}/>
       <div className="result-heading">
         <h3>{selected.ticker} · {band(selected.score, report.flag_threshold)}</h3>
         <label>Inspect stock<select disabled={busy} value={selected.ticker} onChange={event => selectStock(event.target.value)}>
@@ -249,6 +330,12 @@ export function UniverseDivergence({api}: {api: string}) {
       </div>
       <MatchEvidence key={selected.ticker} report={report} selected={selected}/>
       <details className="disclosure"><summary>How the score and matches work</summary>
+        <dl className="backtest-metrics">
+          <div><dt>Peer-basket error</dt><dd>{percent(report.model_error)}</dd></div>
+          <div><dt>Factors alone</dt><dd>{percent(report.factor_error)}</dd></div>
+          <div><dt>Simple peer error</dt><dd>{percent(report.peer_error)}</dd></div>
+        </dl>
+        {report.model_error >= report.peer_error && <p>The peer-basket model did not improve on the simple peer estimate over the recent comparison window.</p>}
         <p>{report.factor_count} factors fitted over the prior {report.lookback} sessions explained
           {' '}{percent(report.training_variance_explained)} of the variance in the fitting window. The fit error above compares
           {' '}{report.fit_observations.toLocaleString()} past stock-days with an equal-weight peer baseline using log returns.</p>
@@ -257,8 +344,9 @@ export function UniverseDivergence({api}: {api: string}) {
           : `${selected.ticker} used the shared factors alone on this date.`}</p>
         <p>The expected move excludes the selected stock from the day’s factor estimate. The score scales the difference by
           that stock’s typical prior model error. Market matching compares the universe’s average daily move, five-day trend,
-          share of stocks rising, and spread of returns, all measured without the selected stock. Sector and gap-path
-          matching also compares sector-relative moves, recent divergence scores, and unusual volume.
+          share of stocks rising, and spread of returns, all measured without the selected stock.
+          {' '}{report.sector ? 'In a single sector, the sector-relative market move is zero. Matching also uses the stock’s recent divergence and volume.'
+            : 'Sector and gap-path matching also compares sector-relative moves, recent divergence scores, and unusual volume.'}
           Opposite market directions can match when overall moves are close.</p>
       </details>
     </>}

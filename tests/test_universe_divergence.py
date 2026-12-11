@@ -178,6 +178,8 @@ def test_miniverses_run_the_original_model_on_sector_members_only():
         assert any(abs(p["score"]) >= report["flag_threshold"] for p in report["points"])
         assert len(report["movement"]) == 1
         daily = pd.DataFrame({s: f["Adj Close"].pct_change() for s, f in bars.items()}).mean(axis=1)
+        assert report["movement_dates"] == [d.date().isoformat() for d in daily.index[-20:][::-1]]
+        np.testing.assert_allclose(report["movement"][0]["daily"], daily.tail(20)[::-1])
         assert np.isclose(report["movement"][0]["month"], (1 + daily.tail(20)).prod() - 1)
     assert client.get("/v1/universe/divergence", params={"sector": "Unknown"}).status_code == 422
     assert client.get("/v1/universe/divergence", params={"sector": "Utilities", "ticker": "DEMO01"}).status_code == 422

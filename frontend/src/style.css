@@ -92,3 +92,24 @@ tbody tr:last-child td {border-bottom: 0}
   .return-paths {height: 15rem}
   .plot {height: 24rem}
 }
+
+.scope-heading {margin: 0}
+.universe-bubble {
+  min-width: 0; margin: 0; border-radius: .85rem; overflow: hidden;
+  color: #e4eff7; border: 1px solid #314c61;
+  background: radial-gradient(ellipse at 50% 45%, #1b354a, #0d1b2c 74%);
+}
+.universe-bubble figcaption, .bubble-key {
+  display: flex; align-items: center; flex-wrap: wrap; gap: .45rem 1rem; padding: .65rem 1rem;
+}
+.universe-bubble figcaption {justify-content: space-between; border-bottom: 1px solid #30475a}
+.universe-bubble time, .bubble-key {font-size: .8rem; color: #c2d6e5; font-variant-numeric: tabular-nums}
+.universe-bubble .return-paths {margin: 0; background: transparent}
+.bubble-key {margin: 0; list-style: none; border-top: 1px solid #30475a}
+.bubble-key span {margin-right: .35rem}
+.movement-value {font-variant-numeric: tabular-nums; white-space: nowrap}
+.movement-strip {display: flex; width: 7rem; height: 36px; gap: 1px; background: linear-gradient(to bottom, transparent 49%, #9aaeba 49% 51%, transparent 51%)}
+.movement-strip span {position: relative; flex: 1}
+.movement-strip i {position: absolute; width: 100%; border-radius: 1px}
+.movement-strip .up {bottom: 50%; background: #147c80}
+.movement-strip .down {top: 50%; background: #955777}

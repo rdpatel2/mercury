@@ -45,3 +45,11 @@ The screen’s test window is relative to the chosen date. Overlapping screens r
 Using the locally saved Yahoo pilot, 99 of 100 stocks received scores. Over the prior 60 sessions the basket’s mean absolute log-return error was 0.01175, versus 0.01375 for factors alone and 0.01830 for equal-weight peers.
 
 The later test block covered September 9 through December 2, with 507 completed flagged signals. The sector-and-path method issued 296 estimates, broad-market matching issued 325, and divergence alone issued 412. All three covered 280 signals. On those same signals, the respective Brier scores were 0.2535, 0.2580, and 0.2575. The earlier overall closure rate scored 0.2546. The sector-and-path estimate averaged 41.5%, while 47.1% of gaps closed by half. The small probability-error improvement in this one window leaves its persistence across other universes and periods open.
+
+## Sector miniverses
+
+After screening a date, select **Peer universe** to run the same model using a single sector. The map, ranking, selected stock, historical matches and validation all use that sector’s members. Each fit has its own factor axes. Compare signed scores and counts across screens. Horizontal positions are meaningful within an individual fit.
+
+The full-universe movement table compares its existing members by sector. A Yahoo sector screen keeps the sector’s pilot members and fills up to 16 places with additional same-sector stocks in the original ITOT CSV order. The CSV must match the pilot’s recorded digest when used. The original coverage rule requires at least 12 usable stocks and at least 70% coverage. The simulated sector screens have 16 members each and retain the original demo histories for shared tickers.
+
+**Compare inspected miniverses** shows the expanded groups opened on the same screen date, with counts of local laggards and leaders. Daily returns give equal weight to available stocks. Five- and twenty-session returns compound those daily moves. Missing coverage leaves the affected return blank. Bars run newest first and use the same vertical scale across displayed rows.

@@ -123,7 +123,8 @@ def _recent_movement(returns, sectors, minimum):
             window = daily[-n:]
             return float(np.prod(1 + window) - 1) if np.isfinite(window).all() else None
         rows.append({"sector": sector, "members": group.shape[1], "day": compounded(1),
-                     "week": compounded(5), "month": compounded(20)})
+                     "week": compounded(5), "month": compounded(20),
+                     "daily": [float(r) if np.isfinite(r) else None for r in daily[::-1]]})
     return rows
 
 
@@ -212,6 +213,7 @@ def explore_universe(bars, members, as_of, ticker=None):
             "return": float(market[current, 0]), "breadth": float(market[current, 1]),
             "dispersion": float(market[current, 2]), "five_day_average": float(market[current, 3]),
         },
+        "movement_dates": [day.date().isoformat() for day in sessions[-20:][::-1]],
         "movement": _recent_movement(returns, sector_names, minimum),
         "points": points, "selected_ticker": primary,
         "residual_peers": active_peers,
