@@ -21,6 +21,8 @@ HOLD = 5
 MAX_SCORE_GAP = 0.75
 MAX_MARKET_DISTANCE = 1.5
 MATCH_LIMIT = 10
+BASKET_SIZE = 3
+MIN_RESIDUAL_CORRELATION = 0.20
 
 
 @dataclass
@@ -30,6 +32,8 @@ class FactorFit:
     scale: np.ndarray
     loadings: np.ndarray
     explained: float
+    peers: np.ndarray | None = None
+    weights: np.ndarray | None = None
 
 
 def _fit(window, minimum):
@@ -49,27 +53,56 @@ def _fit(window, minimum):
     loadings = vectors[:, -FACTORS:][:, ::-1].copy()
     anchors = loadings[np.argmax(np.abs(loadings), axis=0), np.arange(FACTORS)]
     loadings *= np.where(anchors < 0, -1, 1)
-    return FactorFit(members, center, scale, loadings, float(values[-FACTORS:].sum() / values.sum()))
+    projection = loadings @ loadings.T
+    residual = standardized - (standardized @ loadings) @ loadings.T
+    covariance = residual.T @ residual / (len(window) - 1)
+    std = np.sqrt(np.maximum(covariance.diagonal(), 1e-12))
+    association = np.abs(covariance / np.outer(std, std))
+    np.fill_diagonal(association, -1)
+    peers = np.argsort(-association, axis=1, kind="stable")[:, :BASKET_SIZE]
+    active = np.take_along_axis(association, peers, axis=1) >= MIN_RESIDUAL_CORRELATION
+    # Remove the target from the factor estimate for *both* sides of this regression.
+    deleted = residual / np.maximum(1 - projection.diagonal(), 1e-8)
+    cross = np.take_along_axis(projection, peers, axis=1)
+    x = (residual[:, peers] + deleted[:, :, None] * cross) * active
+    gram = np.einsum("tnk,tnj->nkj", x, x)
+    rhs = np.einsum("tnk,tn->nk", x, deleted)
+    # Ridge penalty of one training variance per feature shrinks short-window estimates.
+    penalty = np.maximum(np.diagonal(gram, axis1=1, axis2=2), 1e-8)
+    gram += np.eye(BASKET_SIZE) * penalty[:, None, :]
+    weights = np.linalg.solve(gram, rhs[..., None])[..., 0]
+    return FactorFit(members, center, scale, loadings, float(values[-FACTORS:].sum() / values.sum()), peers, weights)
 
 
-def _residuals(fit, day, minimum):
-    errors = np.full(len(day), np.nan)
+def _model_errors(fit, day, minimum):
+    factor = np.full(len(day), np.nan)
     observed = np.isfinite(day[fit.members])
-    if observed.sum() < minimum:
-        return errors
     loadings = fit.loadings[observed]
-    if np.linalg.matrix_rank(loadings) < FACTORS:
-        return errors
+    if observed.sum() < minimum or np.linalg.matrix_rank(loadings) < FACTORS:
+        return factor, factor.copy()
     standardized = (day[fit.members[observed]] - fit.center[observed]) / fit.scale[observed]
     basis, _ = np.linalg.qr(loadings, mode="reduced")
-    # The deleted residual e/(1-h) equals refitting today's factors without the target.
     leverage = np.square(basis).sum(axis=1)
     usable = leverage < 1 - 1e-8
     residual = standardized - basis @ (basis.T @ standardized)
-    errors[fit.members[observed][usable]] = (
-        residual[usable] / (1 - leverage[usable]) * fit.scale[observed][usable]
-    )
-    return errors
+    deleted = residual / np.where(usable, 1 - leverage, np.nan)
+    targets = fit.members[observed]
+    factor[targets] = deleted * fit.scale[observed]
+    enhanced = factor.copy()
+    if fit.peers is not None:
+        peers, weights = fit.peers[observed], fit.weights[observed]
+        # Index the observed QR rows. Missing active peers fall back to the factor fit.
+        local = np.cumsum(observed) - 1
+        basket = local[peers]
+        cross = np.einsum("ij,ikj->ik", basis, basis[basket])
+        correction = ((residual[basket] + deleted[:, None] * cross) * weights).sum(axis=1)
+        available = (observed[peers] | (weights == 0)).all(axis=1)
+        enhanced[targets[available]] -= correction[available] * fit.scale[observed][available]
+    return factor, enhanced
+
+
+def _residuals(fit, day, minimum):
+    return _model_errors(fit, day, minimum)[1]
 
 
 def _market_context(returns, minimum):
@@ -170,13 +203,14 @@ def explore_universe(bars, members, as_of, ticker=None):
     returns[1:] = np.diff(np.log(closes), axis=0)
     market = _market_context(returns, minimum)
     errors, baseline = np.full_like(returns, np.nan), np.full_like(returns, np.nan)
+    factor_errors = np.full_like(returns, np.nan)
     fits = [None] * len(sessions)
     for i in range(LOOKBACK + 1, len(sessions)):
         fit = _fit(returns[i - LOOKBACK:i], minimum)
         if fit is None:
             continue
         fits[i] = fit
-        errors[i] = _residuals(fit, returns[i], minimum)
+        factor_errors[i], errors[i] = _model_errors(fit, returns[i], minimum)
         covered = np.isfinite(returns[i])
         day = returns[i, covered]
         if len(day) >= minimum:
@@ -213,6 +247,7 @@ def explore_universe(bars, members, as_of, ticker=None):
         "flag_threshold": FLAG_Z, "holding_sessions": HOLD,
         "factor_count": FACTORS, "lookback": LOOKBACK,
         "training_variance_explained": fit.explained, "fit_observations": int(comparable.sum()),
+        "factor_error": float(np.abs(factor_errors[current - len(past):current][comparable]).mean()),
         "model_error": float(np.abs(past[comparable]).mean()),
         "peer_error": float(np.abs(peer[comparable]).mean()),
         "market": {
@@ -220,6 +255,9 @@ def explore_universe(bars, members, as_of, ticker=None):
             "dispersion": float(market[current, 2]), "five_day_average": float(market[current, 3]),
         },
         "points": points, "selected_ticker": primary,
+        "residual_peers": [symbols[fit.members[p]] for p, weight in zip(
+            fit.peers[np.searchsorted(fit.members, selected)], fit.weights[np.searchsorted(fit.members, selected)]
+        ) if weight != 0],
         "matches": _matches(scores, market, current, selected, opens, sessions, errors, fits, returns, minimum),
     }
 

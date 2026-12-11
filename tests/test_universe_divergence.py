@@ -81,3 +81,25 @@ def test_market_matching_allows_small_opposite_moves_and_zero_followup_preserves
     match = matches["market_matched"][0]
     assert match["universe_return"] < 0 < market[-1, 0]
     assert match["gap_closed"] == 0
+
+
+def test_sparse_peer_correction_finds_planted_link_without_target_leakage():
+    from quant_engine.universe_divergence import _model_errors
+
+    rng = np.random.default_rng(31)
+    data = rng.normal(size=(350, 3)) @ rng.normal(size=(3, 40))
+    noise = rng.normal(scale=.35, size=data.shape)
+    noise[:, 1] = noise[:, 0] * .95 + .05 * rng.normal(size=len(data))
+    data += noise
+    fit = _fit(data[:120], 12)
+    assert 1 in fit.peers[0, fit.weights[0] != 0]
+    errors = np.array([np.array(_model_errors(fit, day, 12))[:, 0] for day in data[120:]])
+    assert abs(errors[:, 1]).mean() < abs(errors[:, 0]).mean()
+    day = data[-1].copy()
+    day[3] = np.nan
+    original = _residuals(fit, day, 12)[0]
+    day[0] += 5
+    assert np.isclose(_residuals(fit, day, 12)[0] - original, 5)
+    day[1] = np.nan
+    factor, sparse = _model_errors(fit, day, 12)
+    assert sparse[0] == factor[0]
