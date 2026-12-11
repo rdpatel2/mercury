@@ -69,6 +69,10 @@ def test_pair_screen_uses_pilot_and_returns_offline_example(tmp_path, monkeypatc
     assert evidence["gains"] + evidence["losses"] + evidence["flat"] == evidence["count"]
     assert evidence["mean_net_return"] == history["mean_net_return"]
     assert evidence["matched_mean_net_return"] == history["mean_net_return"]
+    pair = expanded["pairs"][0]
+    assert pair["gap_start_date"] == expanded["as_of"]
+    assert pair["gap_trade"]["status"] == "pending_entry"
+    assert pair["gap_trade"]["entry_date"] > expanded["as_of"]
 
 
 def test_pair_backtest_endpoint_replays_five_sessions(tmp_path, monkeypatch):

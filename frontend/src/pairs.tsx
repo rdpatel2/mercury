@@ -1,12 +1,22 @@
-import {useState, type FormEvent} from 'react';
+import {useEffect, useRef, useState, type FormEvent} from 'react';
 import {ResearchChart} from './research-chart';
-import {PairEvidenceCard, type PairEvidence} from './pair-evidence';
+import {formatReturn, PairEvidenceCard, type PairEvidence} from './pair-evidence';
+
+type TradeReplay = {
+  signal_date: string; entry_date: string; exit_date: string;
+  entry_price: number | null; exit_price: number | null;
+  net_return: number | null; spy_return: number | null;
+  status: 'completed' | 'pending_entry' | 'pending_exit' | 'missing_entry' | 'missing_exit';
+};
 
 export type Pair = {
   left: string; right: string; left_sector: string; right_sector: string; laggard: string;
   z_score: number; hedge_ratio: number; correlation: number;
   history: {count: number; convergence_rate: number | null; net_profit_rate: number | null; mean_net_return: number | null};
   evidence?: PairEvidence;
+  gap_start_date?: string;
+  gap_trade?: TradeReplay;
+  screen_date_trade?: TradeReplay;
   chart?: {date: string; left: number | null; right: number | null; z: number | null}[];
   new_signal: boolean;
 };
@@ -19,6 +29,37 @@ type Screen = {
   round_trip_cost: number;
 };
 const percent = (value: number | null) => value === null ? '—' : (100 * value).toFixed(1) + '%';
+const replayStatus = {
+  pending_entry: 'The scheduled entry session has yet to finish.',
+  pending_exit: 'The scheduled exit session has yet to finish.',
+  missing_entry: 'The opening price for the scheduled entry is unavailable.',
+  missing_exit: 'The opening price for the scheduled exit is unavailable.',
+};
+const price = (value: number | null) => value === null ? '' : ' at $' + value.toFixed(2);
+
+function PairTradeReplay({pair, gapTrade, horizon, cost}: {
+  pair: Pair; gapTrade: TradeReplay; horizon: number; cost: number;
+}) {
+  const [fromScreenDate, setFromScreenDate] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {heading.current?.focus();}, []);
+  const trade = (fromScreenDate && pair.screen_date_trade) || gapTrade;
+  return <section className="evidence-card">
+    <h3 ref={heading} tabIndex={-1}>Trade replay · {pair.left} / {pair.right}</h3>
+    {pair.screen_date_trade && <div className="controls" role="group" aria-label="Replay start">
+      <button type="button" aria-pressed={!fromScreenDate} onClick={() => setFromScreenDate(false)}>From gap start</button>
+      <button type="button" aria-pressed={fromScreenDate} onClick={() => setFromScreenDate(true)}>From screen date</button>
+    </div>}
+    <p>{fromScreenDate ? 'Hypothetical entry based on the screen date' : 'Gap start'} {trade.signal_date} · Buy the lagging stock
+      {' '}{pair.laggard} at the next open · Hold for {horizon} {horizon === 1 ? 'trading day' : 'trading days'}.</p>
+    <p>Entry open {trade.entry_date}{price(trade.entry_price)} · Exit open {trade.exit_date}{price(trade.exit_price)}.</p>
+    {trade.status === 'completed' ? <dl className="backtest-metrics">
+      <div><dt>{pair.laggard} return after {(cost * 100).toFixed(2)}% estimated cost</dt><dd>{formatReturn(trade.net_return)}</dd></div>
+      <div><dt>SPY over the same dates, before costs</dt><dd>{formatReturn(trade.spy_return)}</dd></div>
+    </dl> : <p role="status">{replayStatus[trade.status]}</p>}
+    <p>Replay uses estimated adjusted opening prices and can include sessions after the screen date.</p>
+  </section>;
+}
 
 export function PairPlot({pair, threshold}: {pair: Pair; threshold: number}) {
   const points = pair.chart ?? [];
@@ -49,6 +90,7 @@ export function PairScreen({api}: {api: string}) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [selectedPair, setSelectedPair] = useState('');
+  const [showReplay, setShowReplay] = useState(false);
   const selected = result?.pairs.find(pair => pair.left + ':' + pair.right === selectedPair) ?? result?.pairs[0];
   async function scan(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -59,6 +101,7 @@ export function PairScreen({api}: {api: string}) {
     setBusy(true);
     setResult(null);
     setSelectedPair('');
+    setShowReplay(false);
     setError('');
     try {
       const response = await fetch(api + '/v1/pairs?' + parameters);
@@ -108,19 +151,28 @@ export function PairScreen({api}: {api: string}) {
       {result.pairs.length === 0 ? <p>No pairs met both thresholds for this session.</p> : <>
         <p>Ranked by gap size. Select a pair to see what happened after similar gaps.</p>
         <div className="table-wrap"><table><thead><tr>
-          <th>Pair and sectors</th><th>Lagging stock</th><th>Signed gap (SD)</th><th>Return correlation</th><th>Hedge ratio</th>
+          <th>Pair and sectors</th><th>Lagging stock</th><th scope="col">Gap start date</th><th>Signed gap (SD)</th><th>Return correlation</th><th>Hedge ratio</th>
           <th>Past events</th><th>Spread narrowed</th><th>Long leg profitable</th><th>Mean net long return</th>
         </tr></thead><tbody>{result.pairs.map(pair =>
           <tr key={pair.left + ':' + pair.right}>
             <td><button className="date-link" type="button"
-              aria-pressed={pair === selected} onClick={() => setSelectedPair(pair.left + ':' + pair.right)}>
+              aria-pressed={pair === selected} onClick={() => {
+                setSelectedPair(pair.left + ':' + pair.right);
+                setShowReplay(false);
+              }}>
               {pair.left} / {pair.right}</button><br/><small>{pair.left_sector} / {pair.right_sector}</small></td>
-            <td>{pair.laggard}</td><td>{pair.z_score.toFixed(2)}</td><td>{pair.correlation.toFixed(2)}</td>
+            <td>{pair.laggard}</td><td>{pair.gap_start_date ?? '—'}{pair.gap_trade && <><br/>
+              <button className="date-link" type="button" aria-label={`Backtest this trade for ${pair.left} / ${pair.right}`}
+                onClick={() => {setSelectedPair(pair.left + ':' + pair.right); setShowReplay(true);}}>Backtest this trade</button>
+            </>}</td>
+            <td>{pair.z_score.toFixed(2)}</td><td>{pair.correlation.toFixed(2)}</td>
             <td>{pair.hedge_ratio.toFixed(2)}</td><td>{pair.history.count}</td>
             <td>{percent(pair.history.convergence_rate)}</td><td>{percent(pair.history.net_profit_rate)}</td>
             <td>{percent(pair.history.mean_net_return)}</td>
           </tr>)}</tbody></table></div>
         {selected && <section aria-label={`Evidence for ${selected.left} and ${selected.right}`}>
+          {showReplay && selected.gap_trade && <PairTradeReplay key={selected.left + ':' + selected.right}
+            pair={selected} gapTrade={selected.gap_trade} horizon={result.horizon} cost={result.round_trip_cost}/>}
           {selected.evidence && result.evidence_from && <>
             <h3>{selected.laggard} · compared with {selected.laggard === selected.left ? selected.right : selected.left}</h3>
             <p>Earlier gaps for this pair with the same stock falling behind.</p>

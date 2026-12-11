@@ -156,16 +156,17 @@ def get_pair_screen(
     if horizon not in HORIZONS:
         raise HTTPException(422, "Horizon must be 1, 5, 10, or 20 sessions")
     manifest = get_pilot_universe()
-    bars, provenance, unavailable, cutoff = _load_pair_prices(
-        source, manifest["members"], as_of, include_benchmark=include_evidence,
+    bars, provenance, unavailable, latest = _load_pair_prices(
+        source, manifest["members"], None, include_benchmark=include_evidence,
     )
+    cutoff = min(pd.Timestamp(as_of), latest) if as_of else latest
     try:
         result = screen_pairs(
             bars, manifest["members"], cutoff, lookback=lookback, min_correlation=min_correlation,
             min_z=min_z, horizon=horizon, limit=limit,
         )
         if include_evidence:
-            add_pair_evidence(bars, manifest["members"], result)
+            add_pair_evidence(bars, manifest["members"], result, latest)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     used = {candidate[key] for candidate in result["pairs"] for key in ("left", "right")}

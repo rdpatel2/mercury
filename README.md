@@ -32,6 +32,8 @@ With the frozen pilot available, select **Screen pairs**. The screen compares al
 
 The screen regresses the first ticker's log adjusted close on the second ticker's, in alphabetical order. It fits an intercept and a positive hedge ratio through the prior session and expresses today's residual in units of the fitted residual's standard deviation. A negative gap identifies the first stock as the laggard. A positive gap identifies the second. High return correlation is an eligibility filter, and evidence of a stable equilibrium would require separate validation.
 
+**Gap start date** shows the first day the current gap met both cutoffs with the same stock lagging. Select **Backtest this trade** to see the modeled next-open entry, scheduled exit, return after costs, and SPY return on the same dates. For an ongoing gap, **From screen date** replays a hypothetical entry after the date you screened. Both views use the selected holding period and show when an entry or exit is still pending.
+
 Historical evidence uses earlier threshold crossings in the same direction with nonoverlapping holds. Positions enter at the next open and exit after the selected number of exchange sessions. The screen keeps the signal's fitted relationship fixed during each hold and tests whether the absolute spread shrank between entry and exit. It separately measures the net return from holding only the lagging stock after 20 bps in round-trip costs. Both figures use estimated adjusted opens. Current membership and revised Yahoo data limit these comparisons to exploratory use.
 
 ## Experimental signals and paper tracking

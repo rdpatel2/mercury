@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 
 from .pairs import ROUND_TRIP_COST, _histories, _rolling_fit, gap_directions
-from .research import _adjusted_open, _aligned
+from .research import _adjusted_open, _aligned, calendar
 
 
 def _summarize_outcomes(directions, direction, stock, peer, spy, horizon):
@@ -43,7 +43,35 @@ def _summarize_outcomes(directions, direction, stock, peer, spy, horizon):
     }
 
 
-def add_pair_evidence(bars, members, screen):
+def _replay_trade(stock, spy, signal, horizon, through, cost):
+    exchange = calendar()
+    entry = exchange.session_offset(signal, 1)
+    exit_ = exchange.session_offset(entry, horizon)
+    sessions = pd.DatetimeIndex([entry, exit_])
+    opens = _adjusted_open(_aligned(stock.loc[:through], sessions))
+    entry_price, exit_price = [float(price) if np.isfinite(price) else None for price in opens]
+    result = {
+        "signal_date": signal.date().isoformat(), "entry_date": entry.date().isoformat(),
+        "exit_date": exit_.date().isoformat(), "entry_price": entry_price, "exit_price": exit_price,
+        "net_return": None, "spy_return": None,
+    }
+    if entry > through:
+        return dict(result, status="pending_entry")
+    if entry_price is None:
+        return dict(result, status="missing_entry")
+    if exit_ > through:
+        return dict(result, status="pending_exit")
+    if exit_price is None:
+        return dict(result, status="missing_exit")
+
+    if spy is not None and not spy.empty:
+        benchmark = _adjusted_open(_aligned(spy.loc[:through], sessions))
+        if np.isfinite(benchmark).all():
+            result["spy_return"] = float(benchmark[1] / benchmark[0] - 1)
+    return dict(result, status="completed", net_return=exit_price / entry_price - 1 - cost)
+
+
+def add_pair_evidence(bars, members, screen, latest):
     if not screen["pairs"]:
         return
     as_of = pd.Timestamp(screen["as_of"])
@@ -55,13 +83,22 @@ def add_pair_evidence(bars, members, screen):
     logs = np.log(closes)
     prior_returns = logs.diff().shift(1)
     lookback = screen["lookback"]
+    horizon, cost = screen["horizon"], screen["round_trip_cost"]
     for pair in screen["pairs"]:
         left, right, stock = pair["left"], pair["right"], pair["laggard"]
         peer = right if stock == left else left
         _, _, _, z = _rolling_fit(logs[left], logs[right], lookback)
         correlated = prior_returns[left].rolling(lookback).corr(prior_returns[right]) >= screen["min_correlation"]
         directions = gap_directions(z.to_numpy(), correlated.to_numpy(), screen["min_z"])
+        direction = -1 if stock == left else 1
         pair["evidence"] = _summarize_outcomes(
-            directions, -1 if stock == left else 1, opens[stock], opens[peer], spy, screen["horizon"],
+            directions, direction, opens[stock], opens[peer], spy, horizon,
         )
+        if directions[-1] == direction:
+            prior = np.flatnonzero(directions != direction)
+            gap_start = sessions[prior[-1] + 1] if prior.size else sessions[0]
+            pair["gap_start_date"] = gap_start.date().isoformat()
+            pair["gap_trade"] = _replay_trade(bars[stock], spy_frame, gap_start, horizon, latest, cost)
+            if gap_start != as_of:
+                pair["screen_date_trade"] = _replay_trade(bars[stock], spy_frame, as_of, horizon, latest, cost)
     screen["evidence_from"] = sessions[lookback + 1].date().isoformat()
