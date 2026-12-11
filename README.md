@@ -24,7 +24,9 @@ npm run dev
 
 Open http://127.0.0.1:5173. Select **Try a guided example** to explore simulated prices and record a prediction in the practice journal before revealing the outcome. The example runs without the API, and the journal is saved in the current browser.
 
-Under **Research tools**, use **Pair screen** to scan the pilot or choose **Single-stock replay** and select **Explore**. The offline demos are synthetic. For real data, select **Yahoo Finance**. Select a historical date to bound the research and choose a sector ETF for a secondary benchmark. **Display outcomes** changes the horizon shown in the table and return paths while preserving the selected ranking horizon. The weighted 10th, median and 90th percentiles describe observed outcomes. Change the chart axes, select principal components, or switch between 2D and 3D to inspect the same matches from another view. **Export evidence** downloads parameters, snapshot identifiers, results and reason codes as JSON.
+Under **Research tools**, open **Find pairs** to scan the pilot, **Track signals** to review signals and paper activity, or **Test ideas** to replay and validate results.
+
+In **Test ideas → Single-stock replay**, select **Explore**. The offline demos are synthetic. For real data, select **Yahoo Finance**. Select a historical date to bound the research. Choose a sector ETF under **Advanced settings** for a secondary benchmark. **Display outcomes** changes the horizon shown in the table and return paths while preserving the selected ranking horizon. Open **Show charts and match statistics** to view outcome percentiles and change the chart axes, projection, or dimensions. **Export evidence** downloads parameters, snapshot identifiers, results and reason codes as JSON.
 
 ## Screen for pair divergences
 
@@ -44,7 +46,7 @@ The **Experimental signals** tab shows gate results and historical evidence inde
 
 Open **Signals dashboard** and select **Refresh dashboard** to check the latest completed session. The validated BUY section stays empty until an independently validated model is available. The current candidates section identifies the lagging stocks, distinguishes new gaps from ongoing episodes, and summarizes completed trades for the same pair and lagging stock. Select a pair to inspect its price and gap charts.
 
-The completed trades view includes gains, losses, and flat outcomes. The displayed denominator and mean include every completed trade in the evidence window. Select **Show only profitable trades** to filter the ledger. The default evidence window is the trailing year, and historical outcomes based on today's pilot membership remain exploratory.
+The completed trades summary includes gains, losses, and flat outcomes. The displayed denominator and mean include every completed trade in the evidence window. Open **Trade history** to review the ledger and filter it to profitable trades if needed. The default evidence window is the trailing year, and historical outcomes based on today's pilot membership remain exploratory.
 
 ## Backtest the long leg
 
@@ -52,7 +54,7 @@ Open **Pair backtest** to replay the pilot on Yahoo data or the offline demo. Ch
 
 Each signal is tracked separately, including overlaps and different pairs buying the same stock. The results summarize net return, win rate, SPY-relative return over the same execution dates, and spread convergence under the signal's fixed hedge ratio. There is no capital allocation or portfolio compounding in this trade replay. Trades without a usable entry or exit and signals that have yet to mature at the cutoff are counted separately. The ledger includes the latest 500 completed trades, while aggregate results use all completed trades. Export saves the parameters, source snapshot identifiers, and reported results.
 
-The **Pair screen** plots the selected pair's rebased adjusted closes and rolling signed gap with the configured thresholds. The backtest plots the average five-session long-leg path, with the round-trip cost included at the exit.
+On the **Pair screen**, select **Show charts and pair statistics** to see the selected pair's rebased adjusted closes and rolling signed gap. In the backtest, **Show run details** includes the average five-session long-leg path, with the round-trip cost included at the exit.
 
 ## Validate the fixed pair rule
 

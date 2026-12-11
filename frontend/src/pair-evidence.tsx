@@ -16,12 +16,12 @@ export function formatReturn(value: number | null) {
   return (value > 0 ? '+' : '') + percent + '%';
 }
 
-export function PairEvidenceCard({evidence, from, through, horizon, cost}: {
-  evidence: PairEvidence; from: string; through: string; horizon: number; cost: number;
+export function PairEvidenceCard({evidence, from, through, horizon, cost, title = 'What happened in similar cases?'}: {
+  evidence: PairEvidence; from: string; through: string; horizon: number; cost: number; title?: string;
 }) {
   const matched = evidence.benchmark_count;
   return <section className="evidence-card">
-    <h3>What happened in similar cases?</h3>
+    <h3>{title}</h3>
     <p>{from} to {through} · {horizon} {horizon === 1 ? 'trading day' : 'trading days'} held ·
       {' '}{(cost * 100).toFixed(2)}% estimated round-trip trading cost</p>
     {evidence.count === 0 ? <p>No similar cases had a complete outcome in this period.</p> : <>

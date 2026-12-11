@@ -55,7 +55,7 @@ summary {cursor: pointer; color: var(--accent); font-weight: 600}
 .result-heading {display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .4rem .75rem; margin: 1rem 0 .5rem}
 .result-heading h3, .result-heading p {margin: 0}
 .result-summary {margin: .75rem 0; padding: .8rem; background: #f6f9fb; border: 1px solid var(--line); border-radius: .5rem}
-.result-summary :last-child {margin-bottom: 0}
+.result-summary > :last-child {margin-bottom: 0}
 .evidence-card {background: var(--surface); border: 1px solid var(--line); padding: .8rem; border-radius: .5rem; margin: .65rem 0}
 
 .table-wrap {overflow-x: auto; max-width: 100%; margin: .5rem 0; border: 1px solid var(--line); border-radius: .5rem}
@@ -79,4 +79,5 @@ tbody tr:last-child td {border-bottom: 0}
   .research-nav, .tool-nav {gap: .25rem}
   .research-nav button, .tool-nav button {padding-inline: .45rem}
   .return-paths {height: 15rem}
+  .plot {height: 24rem}
 }

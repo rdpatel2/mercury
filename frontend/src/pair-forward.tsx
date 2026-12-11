@@ -91,8 +91,7 @@ export function PairForward({api}: {api: string}) {
   const review = study?.review;
   return <>
     <h2>Prospective pair study</h2>
-    <p>Freeze a power plan, record each completed exchange session before the next open, and review the study once
-      after the last five-session outcome matures. The study never places orders.</p>
+    <p>Record new signals as they happen, then review the results after the last simulated trade finishes.</p>
     <form onSubmit={event => {
       event.preventDefault();
       void call(`${base}/power?${params(event.currentTarget)}`, 'POST', setPlan);
@@ -100,7 +99,7 @@ export function PairForward({api}: {api: string}) {
       <label>Yahoo development run ID<input name="run_id" required/></label>
       <button disabled={busy}>Estimate power</button>
     </form>
-    {plan && <section>
+    {plan && <section className="result-summary">
       <h3>Power plan</h3>
       <p>Estimated 252-session power {percent(plan.power.power_at_planned_sessions)} · Target {percent(plan.power.target_power)}
         · Minimum detectable edge {percent(plan.power.minimum_effect)} · {plan.power.development_signal_dates} matched development dates.</p>
@@ -116,49 +115,59 @@ export function PairForward({api}: {api: string}) {
         Freeze prospective study
       </button>
     </section>}
-    <form onSubmit={event => {event.preventDefault(); void call(`${base}/${encodeURIComponent(studyId.trim())}`, 'GET', receiveStudy);}}>
-      <label>Saved study ID<input value={studyId} onChange={event => setStudyId(event.target.value)} required/></label>
-      <button disabled={busy}>Load study</button>
-    </form>
+    <details className="disclosure">
+      <summary>Open a saved study</summary>
+      <form onSubmit={event => {event.preventDefault(); void call(`${base}/${encodeURIComponent(studyId.trim())}`, 'GET', receiveStudy);}}>
+        <label>Saved study ID<input value={studyId} onChange={event => setStudyId(event.target.value)} required/></label>
+        <button disabled={busy}>Load study</button>
+      </form>
+    </details>
     {busy && <p role="status">Working…</p>}
     {error && <p role="alert">{error}</p>}
-    {study && resource && <section>
+    {study && resource && <section className="result-summary">
       <h3>Study status</h3>
       <p>Enroll {study.study.start} through {study.study.end}. Last outcome session {study.study.observation_end}.
         {' '}{study.captured} sessions captured; {study.signals_recorded} gap events recorded.</p>
-      <p>{study.study.min_dates} matched dates, {study.study.policy.min_predictions} matured predictions,
-        {' '}{study.study.policy.min_clusters} event clusters, and 15% maximum portfolio drawdown.</p>
       <div className="controls">
         {!review && <><button disabled={busy} onClick={() => void call(resource + '/capture', 'POST', receiveStudy)}>Capture latest close</button>
           <button disabled={busy} onClick={() => void call(resource + '/review', 'POST', receiveStudy)}>Run final review</button></>}
         {review?.buy_validated && <button disabled={busy}
           onClick={() => void call(resource + '/live', 'POST', setLive)}>Capture validated signals</button>}
       </div>
+      <details className="disclosure">
+        <summary>Study rules</summary>
+        <p>Record each completed session before the next open and review the study once after the last five-session outcome matures.</p>
+        <p>{study.study.min_dates} matched dates, {study.study.policy.min_predictions} matured predictions,
+          {' '}{study.study.policy.min_clusters} event clusters, and 15% maximum portfolio drawdown.</p>
+      </details>
     </section>}
-    {review && <section>
+    {review && <section className="result-summary">
       <h3>Frozen promotion result</h3>
       <p>BUY {review.buy_validated ? 'validated' : 'withheld'} · Early SELL {review.sell_validated ? 'validated' : 'withheld'}</p>
       {!!review.buy_reasons.length && <p>BUY: {review.buy_reasons.map(textReason).join(', ')}.</p>}
       {!!review.sell_reasons.length && <p>SELL: {review.sell_reasons.map(textReason).join(', ')}.</p>}
-      <table><thead><tr><th>Test</th><th>Dates</th><th>Mean</th><th>95% interval</th></tr></thead>
+      <div className="table-wrap"><table><thead><tr><th>Test</th><th>Dates</th><th>Mean</th><th>95% interval</th></tr></thead>
         <tbody>{([
           ['Net return', review.result.fixed_net], ['Advantage over reversal', review.result.fixed_edge],
           ['Advantage over SPY', review.result.fixed_spy], ['Early vs scheduled exit', review.result.early_edge],
         ] as const).map(([label, row]) => <tr key={label}>
           <td>{label}</td><td>{row.dates}</td><td>{percent(row.mean)}</td>
           <td>{row.interval_95?.map(percent).join(' to ') ?? '—'}</td>
-        </tr>)}</tbody></table>
-      <RiskTable title="Base cost risk" portfolio={review.result.portfolio}/>
-      <RiskTable title="Double cost risk" portfolio={review.result.stressed_portfolio}/>
+        </tr>)}</tbody></table></div>
+      <details className="disclosure">
+        <summary>Portfolio risk</summary>
+        <RiskTable title="Base cost risk" portfolio={review.result.portfolio}/>
+        <RiskTable title="Double cost risk" portfolio={review.result.stressed_portfolio}/>
+      </details>
       {review.result.early_exits.length > 0 && <details>
         <summary>Early exit evidence</summary>
-        <table><thead><tr><th>Stock</th><th>Trigger</th><th>Execution</th><th>Cause</th>
+        <div className="table-wrap"><table><thead><tr><th>Stock</th><th>Trigger</th><th>Execution</th><th>Cause</th>
           <th>Signal equilibrium</th><th>Fixed fit today</th><th>Dynamic fit today</th></tr></thead>
           <tbody>{review.result.early_exits.map(row => <tr key={row.signal_date + row.left + row.right}>
             <td>{row.laggard}</td><td>{row.session}</td><td>{row.execution_session}</td><td>{textReason(row.cause)}</td>
             <td>{row.signal_equilibrium.toFixed(2)}</td><td>{row.fixed_equilibrium.toFixed(2)}</td>
             <td>{row.dynamic_equilibrium.toFixed(2)}</td>
-          </tr>)}</tbody></table>
+          </tr>)}</tbody></table></div>
       </details>}
     </section>}
     {live && resource && <section>

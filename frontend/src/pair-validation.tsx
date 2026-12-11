@@ -20,7 +20,7 @@ type Run = {
 const pct = (value: number | null) => value === null ? '—' : (100 * value).toFixed(2) + '%';
 
 function StudyFold({name, fold}: {name: string; fold: Fold}) {
-  return <section>
+  return <section className="result-summary">
     <h3>{name}</h3>
     <p>{fold.start} through {fold.end} · {fold.completed_trades} completed trades across {fold.signal_dates} dates
       · {fold.pending} not mature by cutoff · {fold.missing_entry + fold.missing_exit} missing execution prices</p>
@@ -37,15 +37,17 @@ function StudyFold({name, fold}: {name: string; fold: Fold}) {
           ? stats.block_interval_95.map(pct).join(' to ') : 'Insufficient dates'}</td>
       </tr>)}</tbody>
     </table></div>
-    <p>Mean per trade under cost stress: {Object.entries(fold.cost_stress)
-      .map(([cost, value]) => `${cost} bps ${pct(value)}`).join(' · ')}</p>
-    {fold.monthly && fold.monthly.length > 0 && <details>
-      <summary>Monthly results</summary>
-      <table><thead><tr><th>Signal month</th><th>Signal dates</th><th>Completed trades</th><th>Mean by signal date</th></tr></thead>
-        <tbody>{fold.monthly.map(row => <tr key={row.month}>
-          <td>{row.month}</td><td>{row.signal_dates}</td><td>{row.completed_trades}</td><td>{pct(row.mean_date_net_return)}</td>
-        </tr>)}</tbody></table>
-    </details>}
+    <details className="disclosure">
+      <summary>Costs and monthly results</summary>
+      <p>Mean per trade under cost stress: {Object.entries(fold.cost_stress)
+        .map(([cost, value]) => `${cost} bps ${pct(value)}`).join(' · ')}</p>
+      {fold.monthly && fold.monthly.length > 0 && <div className="table-wrap">
+        <table><thead><tr><th>Signal month</th><th>Signal dates</th><th>Completed trades</th><th>Mean by signal date</th></tr></thead>
+          <tbody>{fold.monthly.map(row => <tr key={row.month}>
+            <td>{row.month}</td><td>{row.signal_dates}</td><td>{row.completed_trades}</td><td>{pct(row.mean_date_net_return)}</td>
+          </tr>)}</tbody></table>
+      </div>}
+    </details>
   </section>;
 }
 
@@ -89,24 +91,32 @@ export function PairValidation({api}: {api: string}) {
   }
   return <>
     <h2>Pair validation</h2>
-    <p>Fixed rule: 120-session fit, 0.70 minimum correlation, 2 SD gap, next-open entry, five-session hold,
-      and 20 bps round-trip cost.</p>
+    <p>Test the fixed pair rule on a separate period that stays sealed until you reveal the results.</p>
     <form onSubmit={prepare}>
       <label>Source<select name="source"><option value="yahoo">Yahoo Finance</option><option value="demo">Offline demo</option></select></label>
-      <label>Development start<input type="date" name="start"/></label>
-      <label>Validation start<input type="date" name="validation_start"/></label>
-      <label>Held-out test start<input type="date" name="test_start"/></label>
-      <label>Held-out test end<input type="date" name="end"/></label>
       <button disabled={!!busy}>Prepare validation</button>
+      <details>
+        <summary>Custom test dates and fixed rule</summary>
+        <p className="muted">Blank dates use three consecutive one-year windows ending at the latest eligible session.</p>
+        <div className="controls">
+          <label>Development start<input type="date" name="start"/></label>
+          <label>Validation start<input type="date" name="validation_start"/></label>
+          <label>Held-out test start<input type="date" name="test_start"/></label>
+          <label>Held-out test end<input type="date" name="end"/></label>
+        </div>
+        <p>120-session fit · 0.70 minimum correlation · 2 SD gap · next-open entry · five-session hold · 0.20% round-trip cost.</p>
+      </details>
     </form>
-    <p>Blank dates use three consecutive one-year windows ending at the latest eligible session.</p>
-    <form onSubmit={event => {
-      event.preventDefault();
-      void request('/v1/pairs/validation/' + encodeURIComponent(savedId.trim()), 'GET', 'Loading saved run…');
-    }}>
-      <label>Saved run ID<input value={savedId} onChange={event => setSavedId(event.target.value)} required/></label>
-      <button disabled={!!busy}>Load run</button>
-    </form>
+    <details className="disclosure">
+      <summary>Open a saved run</summary>
+      <form onSubmit={event => {
+        event.preventDefault();
+        void request('/v1/pairs/validation/' + encodeURIComponent(savedId.trim()), 'GET', 'Loading saved run…');
+      }}>
+        <label>Saved run ID<input value={savedId} onChange={event => setSavedId(event.target.value)} required/></label>
+        <button disabled={!!busy}>Load run</button>
+      </form>
+    </details>
     {busy && <p role="status">{busy}</p>}
     {error && <p role="alert">{error}</p>}
     {run && <>
@@ -115,18 +125,24 @@ export function PairValidation({api}: {api: string}) {
         The test is sealed within this run. Dates already examined outside this run are not unseen evidence.
         These results cannot enable BUY signals.</p>
       {!!run.unavailable_tickers.length && <p>Unavailable histories: {run.unavailable_tickers.join(', ')}</p>}
-      <p>Baseline means use matched execution dates and equal weight per signal date. The block interval resamples
-        20-session blocks to account for overlap between neighboring dates.</p>
-      <StudyFold name="Development" fold={run.diagnostics.development}/>
-      <StudyFold name="Validation" fold={run.diagnostics.validation}/>
-      {run.held_out ? <StudyFold name="Held-out test" fold={run.held_out}/> : <section>
+      {run.held_out ? <StudyFold name="Held-out test" fold={run.held_out}/> : <section className="result-summary">
         <h3>Held-out test</h3>
         <p>Sealed for {run.folds.test.start} through {run.folds.test.end}. Settings and price snapshots are frozen.</p>
         <button disabled={!!busy} onClick={() => void request(
           '/v1/pairs/validation/' + run.run_id + '/test', 'POST', 'Evaluating the frozen test…',
         )}>Reveal test results</button>
       </section>}
-      <p><button type="button" onClick={exportReport}>Export report</button></p>
+      <details className="disclosure">
+        <summary>Development and validation results</summary>
+        <StudyFold name="Development" fold={run.diagnostics.development}/>
+        <StudyFold name="Validation" fold={run.diagnostics.validation}/>
+      </details>
+      <details className="disclosure">
+        <summary>How the comparisons work</summary>
+        <p>Baseline means use matched execution dates and equal weight per signal date. The block interval resamples
+          20-session blocks to account for overlap between neighboring dates.</p>
+      </details>
+      <p><button className="secondary-action" type="button" onClick={exportReport}>Export report</button></p>
     </>}
   </>;
 }

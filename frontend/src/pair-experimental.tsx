@@ -65,7 +65,7 @@ function Explain({row}: {row: Observation}) {
   const exit = !!row.ticker;
   const abstains = row.decision === 'ABSTAIN';
   const failed = row.gates.find(gate => !gate.passed);
-  return <details>
+  return <details className="disclosure">
     <summary>{row.laggard ?? row.ticker ?? 'Unresolved stock'} · {row.left}/{row.right} ·
       {' '}{abstains ? 'No paper trade' : `Experimental ${row.decision}`}
       {abstains && failed && <> · {abstentionReasons[failed.name] ?? failed.detail}</>}</summary>
@@ -73,23 +73,23 @@ function Explain({row}: {row: Observation}) {
       {' '}{percent(forecast?.expected_net)} · 95% historical block interval {forecast?.interval_95?.map(percent).join(' to ') ?? 'Unavailable'}.</p>
     {!exit && row.expected_gross != null && <p>Expected stock return before costs: {percent(row.expected_gross)}.</p>}
     {exit && forecast && <p>Expected return from continuing to hold: {percent(forecast.expected_hold_return)}.</p>}
-    <table><thead><tr><th>Gate</th><th>Result</th><th>Evidence</th></tr></thead>
+    <div className="table-wrap"><table><thead><tr><th>Gate</th><th>Result</th><th>Evidence</th></tr></thead>
       <tbody>{row.gates.map(gate => <tr key={gate.name}><td>{name(gate.name)}</td>
         <td>{gate.passed ? 'Pass' : 'Fail'}</td><td>{gate.detail}</td></tr>)}</tbody>
-    </table>
+    </table></div>
     {forecast ? <>
       <p>{forecast.count} completed analogs {forecast.analog_scope && `from ${forecast.analog_scope} `}
         across {forecast.blocks} historical blocks. Unweighted analog baseline {percent(forecast.baseline_net)}.</p>
-      {forecast.features.length ? <table><thead><tr><th>Feature</th><th>Observed</th><th>Contribution to expected net return</th></tr></thead>
+      {forecast.features.length ? <div className="table-wrap"><table><thead><tr><th>Feature</th><th>Observed</th><th>Contribution to expected net return</th></tr></thead>
         <tbody>{forecast.features.map(feature => <tr key={feature.feature}><td>{feature.label}</td>
           <td>{feature.value?.toFixed(4) ?? 'Unavailable'}</td><td>{percent(feature.net_return_contribution)}</td></tr>)}</tbody>
-      </table> : <p>Exit analogs are equally weighted. The crossing gate defines the comparison set; there are no separate feature weights.</p>}
+      </table></div> : <p>Exit analogs are equally weighted. The crossing gate defines the comparison set; there are no separate feature weights.</p>}
       <p>Feature contributions show the effect of applying the distance weights in the order shown.</p>
-      <table><thead><tr><th>Analog date</th><th>Pair</th><th>{exit ? 'Early exit' : 'Entry'}</th><th>Scheduled exit</th>
+      <div className="table-wrap"><table><thead><tr><th>Analog date</th><th>Pair</th><th>{exit ? 'Early exit' : 'Entry'}</th><th>Scheduled exit</th>
         <th>{exit ? 'Benefit vs holding' : 'Net return'}</th><th>Weight</th></tr></thead>
         <tbody>{forecast.analogs.map(analog => <tr key={analog.signal}><td>{analog.signal}</td><td>{analog.pair ?? `${row.left}/${row.right}`}</td>
           <td>{analog.entry}</td><td>{analog.exit}</td><td>{percent(analog.net_return)}</td><td>{percent(analog.weight)}</td></tr>)}</tbody>
-      </table>
+      </table></div>
     </> : <>
       <p>Return estimate, uncertainty, and contributions are unavailable without an eligible analog sample.</p>
       {row.observed_features && <ul>{Object.entries(row.observed_features).map(([feature, value]) =>
@@ -135,43 +135,59 @@ export function PairExperimental({api, focusPaper = false}: {api: string; focusP
     } catch (failure) {setInspectError(String(failure));}
   }
   return <>
-    <h2>Experimental signals</h2>
-    <p className="warning">Research predictions and paper orders. Validated BUY and SELL signals are listed separately on the Signals dashboard.</p>
-    <button type="button" onClick={() => void refresh()}>Refresh experimental snapshot</button>
+    <div className="result-heading">
+      <h2>Experimental signals</h2>
+      <button type="button" onClick={() => void refresh()}>Refresh experimental snapshot</button>
+    </div>
+    <p className="warning">These predictions are for paper trades. See the Signals dashboard for validated signals.</p>
     {error && <p role="alert">{error}</p>}
     {record && <>
-      <p>{record.as_of} · Captured {new Date(record.observed_at).toLocaleString()} · {record.covered_stocks} of {record.stocks} stocks covered.
-        {' '}{record.entry_window_open ? 'Next-open window active.' : 'Archived predictions.'} · Model {record.model}</p>
-      <p>{record.funnel.buy_stocks} experimental BUY stocks · {record.exits.filter(row => row.decision === 'SELL').length} experimental SELL stocks.</p>
-      {!!record.missing.length && <p>Missing current quotes: {record.missing.join(', ')}.</p>}
-      <h3>Current gap observations</h3>
-      <p>{record.funnel.possible_pairs} possible pairs → {record.funnel.covered_pairs} covered → {record.funnel.correlation} correlated
-        → {record.funnel.gap} gaps → {record.funnel.new_episode} new episodes.</p>
+      <p className="muted">{record.as_of} · {record.entry_window_open ? 'Next-open window active' : 'Archived predictions'}
+        {' '}· Captured {new Date(record.observed_at).toLocaleString()}</p>
+      <div className="result-summary">
+        <h3 ref={paperHeading} tabIndex={-1}>Paper portfolio</h3>
+        <dl className="backtest-metrics">
+          <div><dt>Cash</dt><dd>${record.paper.cash.toFixed(2)}</dd></div>
+          <div><dt>Equity</dt><dd>{record.paper.equity === null ? 'Unavailable' : '$' + record.paper.equity.toFixed(2)}</dd></div>
+          <div><dt>Open positions</dt><dd>{Object.keys(record.paper.positions).length}</dd></div>
+          <div><dt>Queued entries</dt><dd>{record.paper.pending.length}</dd></div>
+        </dl>
+        {record.paper.equity === null && <p className="muted">Equity is unavailable after an incomplete capture.</p>}
+        {(record.paper.pending.length > 0 || Object.keys(record.paper.positions).length > 0 ||
+          record.paper.fills.length > 0 || record.paper.rejected.length > 0) &&
+          <ul>{record.paper.pending.map(order => <li key={'queue:' + order.ticker}>Queued BUY {order.ticker} for {order.entry_session} open.</li>)}
+            {Object.entries(record.paper.positions).map(([ticker, position]) =>
+              <li key={ticker}>{ticker}: {position.quantity.toFixed(3)} shares · Scheduled exit {position.scheduled}.</li>)}
+            {record.paper.fills.map((fill, index) => <li key={index}>{fill.action} {fill.ticker} at ${fill.price.toFixed(2)} · {fill.reason}</li>)}
+            {record.paper.rejected.map((order, index) => <li key={index}>Paper entry skipped for {order.ticker}: {order.reason}.</li>)}
+          </ul>}
+        {!!record.paper_history?.length && <details><summary>Recent paper fills</summary>
+          <ul>{record.paper_history.flatMap(day => day.fills.map((fill, i) =>
+            <li key={day.session + i}>{day.session} · {fill.action} {fill.ticker} at ${fill.price.toFixed(2)} · {fill.reason}</li>))}</ul>
+        </details>}
+      </div>
+      <h3>Gap observations</h3>
+      <p className="muted">{record.observations.length} pair observations · {record.funnel.buy_stocks} experimental BUY stocks ·
+        {' '}{record.exits.filter(row => row.decision === 'SELL').length} experimental SELL stocks</p>
       {record.observations.map(row => <Explain key={row.left + ':' + row.right} row={row}/>)}
       {record.exits.map(row => <Explain key={'exit:' + row.ticker} row={row}/>)}
-      <h3>Inspect any recorded pair</h3>
-      <form onSubmit={inspect}>
-        <label>First stock<input name="left" required/></label><label>Second stock<input name="right" required/></label>
-        <label>Session (optional)<input name="day" type="date"/></label><button>Inspect gates</button>
-      </form>
-      {inspectError && <p role="alert">{inspectError}</p>}
-      {inspected && <><p>Inspection replays frozen data and cannot create a paper order.</p><Explain row={inspected}/></>}
-      <h3 ref={paperHeading} tabIndex={-1}>Paper portfolio</h3>
-      <p>Cash ${record.paper.cash.toFixed(2)} · Equity {record.paper.equity === null
-        ? 'unavailable after an incomplete capture' : '$' + record.paper.equity.toFixed(2)}.</p>
-      <ul>{record.paper.pending.map(order => <li key={'queue:' + order.ticker}>Queued BUY {order.ticker} for {order.entry_session} open.</li>)}
-        {Object.entries(record.paper.positions).map(([ticker, position]) =>
-          <li key={ticker}>{ticker}: {position.quantity.toFixed(3)} shares · Scheduled exit {position.scheduled}.</li>)}
-        {record.paper.fills.map((fill, index) => <li key={index}>{fill.action} {fill.ticker} at ${fill.price.toFixed(2)} · {fill.reason}</li>)}
-        {record.paper.rejected.map((order, index) => <li key={index}>Paper entry skipped for {order.ticker}: {order.reason}.</li>)}
-      </ul>
-      {!!record.paper_history?.length && <details><summary>Recent paper fills</summary>
-        <ul>{record.paper_history.flatMap(day => day.fills.map((fill, i) =>
-          <li key={day.session + i}>{day.session} · {fill.action} {fill.ticker} at ${fill.price.toFixed(2)} · {fill.reason}</li>))}</ul>
-      </details>}
+      <details className="disclosure"><summary>Inspect a recorded pair</summary>
+        <form onSubmit={inspect}>
+          <label>First stock<input name="left" required/></label><label>Second stock<input name="right" required/></label>
+          <label>Session (optional)<input name="day" type="date"/></label><button>Inspect gates</button>
+        </form>
+        {inspectError && <p role="alert">{inspectError}</p>}
+        {inspected && <><p>Inspection replays frozen data and cannot create a paper order.</p><Explain row={inspected}/></>}
+      </details>
+      <details className="disclosure"><summary>Coverage and model</summary>
+        <p>{record.covered_stocks} of {record.stocks} stocks covered · Model {record.model}</p>
+        {!!record.missing.length && <p>Missing current quotes: {record.missing.join(', ')}.</p>}
+        <p>{record.funnel.possible_pairs} possible pairs → {record.funnel.covered_pairs} covered → {record.funnel.correlation} correlated
+          → {record.funnel.gap} gaps → {record.funnel.new_episode} new episodes.</p>
+      </details>
     </>}
-    {diagnostics && <section>
-      <h3>Development diagnostics</h3>
+    {diagnostics && <details className="disclosure">
+      <summary>Development diagnostics</summary>
       <p>{diagnostics.development.start} to {diagnostics.development.end}. Historical results use current membership and revised data.</p>
       <p>{diagnostics.dependence.predictions} capital-matched predictions on {diagnostics.dependence.matched_dates} dates,
         including {diagnostics.dependence.multi_prediction_dates} dates with overlapping candidates and {diagnostics.dependence.event_clusters}
@@ -184,17 +200,17 @@ export function PairExperimental({api, focusPaper = false}: {api: string; focusP
         {' '}sessions. This extrapolation is uncertain and does not set a study length.</p>}
       {([diagnostics.pilot, diagnostics.expanded]).map(cohort => <section key={cohort.stocks}>
         <h4>{cohort.stocks} stocks</h4>
-        <table><thead><tr><th>Rule</th><th>Events</th><th>Distinct stock dates</th><th>Signal days per week</th><th>Mean net</th></tr></thead>
+        <div className="table-wrap"><table><thead><tr><th>Rule</th><th>Events</th><th>Distinct stock dates</th><th>Signal days per week</th><th>Mean net</th></tr></thead>
           <tbody>{Object.entries(cohort.results).map(([stage, outcome]) => <tr key={stage}>
             <td>{name(stage)}</td><td>{outcome.pair_events}</td><td>{outcome.distinct_stock_dates}</td>
             <td>{outcome.days_per_five_sessions.toFixed(2)}</td><td>{percent(outcome.mean_net_return)}</td>
           </tr>)}</tbody>
-        </table>
+        </table></div>
         <details><summary>Rejection funnel</summary><ul>
           {Object.entries({...cohort.funnel, ...cohort.first_rejection}).map(([stage, count]) =>
             <li key={stage}>{name(stage)}: {count.toLocaleString()}</li>)}
         </ul></details>
       </section>)}
-    </section>}
+    </details>}
   </>;
 }

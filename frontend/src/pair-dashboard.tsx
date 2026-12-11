@@ -59,17 +59,22 @@ export function PairDashboard({api}: {api: string}) {
   }
 
   return <>
-    <h2>Pair opportunities dashboard</h2>
+    <h2>Signals dashboard</h2>
     <form onSubmit={load}>
       <label>Source<select name="source">
         <option value="yahoo">Yahoo Finance</option><option value="demo">Offline demo</option>
       </select></label>
-      <label>Evidence start<input type="date" name="start"/></label>
-      <label>Fit window (sessions)<input type="number" name="lookback" min="20" max="504" defaultValue="120" required/></label>
-      <label>Minimum correlation<input type="number" name="min_correlation" min="0" max="1" step=".01" defaultValue=".70" required/></label>
-      <label>Minimum gap (SD)<input type="number" name="min_z" min=".1" step=".1" defaultValue="2" required/></label>
-      <label>Estimated trading cost (%)<input type="number" name="cost_percent" min="0" max="99.99" step="any" defaultValue="0.20" required/></label>
+      <label>Evidence start (optional)<input type="date" name="start"/></label>
       <button disabled={busy}>{busy ? 'Loading…' : 'Refresh dashboard'}</button>
+      <details onInvalid={event => {event.currentTarget.open = true;}}>
+        <summary>Advanced settings</summary>
+        <div className="controls advanced-controls">
+          <label>Fit window (sessions)<input type="number" name="lookback" min="20" max="504" defaultValue="120" required/></label>
+          <label>Minimum correlation<input type="number" name="min_correlation" min="0" max="1" step=".01" defaultValue=".70" required/></label>
+          <label>Minimum gap (SD)<input type="number" name="min_z" min=".1" step=".1" defaultValue="2" required/></label>
+          <label>Estimated trading cost (%)<input type="number" name="cost_percent" min="0" max="99.99" step="any" defaultValue="0.20" required/></label>
+        </div>
+      </details>
     </form>
     <p>Leave the evidence start blank to use the trailing year.</p>
     {busy && <p role="status">Screening the latest session and replaying earlier divergences.</p>}
@@ -77,65 +82,76 @@ export function PairDashboard({api}: {api: string}) {
     {result && history && <>
       <p className="warning">{result.source === 'demo' ? 'Simulated data with intentionally planted gaps.' :
         "Historical market data from Yahoo Finance. Past results use today's stock list."}</p>
-      <h3>Validated BUY signals</h3>
-      {result.buy_signals.length === 0
-        ? <p>None as of {result.as_of}. {result.buy_status === 'validation_pending'
-          ? 'BUY signals require independent validation.' : 'No validated BUY is available from the current capture.'}</p>
-        : <ul>{result.buy_signals.map(signal => <li key={signal.ticker}>{signal.ticker}, {signal.entry_session} open</li>)}</ul>}
-      <h3>Validated early SELL signals</h3>
-      {result.sell_signals?.length ? <ul>{result.sell_signals.map(signal => <li key={signal.ticker}>
-        {signal.ticker}, {signal.execution_session} open · {signal.cause.replace(/_/g, ' ')}
-      </li>)}</ul> : <p>No validated early exits for tracked holdings.</p>}
-      {result.scheduled_exits?.map(signal => <p key={signal.ticker}>
-        Scheduled exit for {signal.ticker} on {signal.scheduled_session}.
-      </p>)}
-      <h3>Current exploratory candidates</h3>
-      <p>{result.eligible_stocks} of {history.universe_size} stocks eligible on {result.as_of}.
-        {' '}{result.qualified_pairs} pairs cleared the screen.
-        {' '}Historical evidence includes gains and losses in the same pair with the same lagging stock.</p>
+      <div className="result-summary">
+        <h3>Validated signals <span className="muted">· {result.as_of}</span></h3>
+        <dl className="backtest-metrics">
+          <div><dt>BUY signals</dt><dd>{result.buy_signals.length}</dd></div>
+          <div><dt>Early SELL signals</dt><dd>{result.sell_signals?.length ?? 0}</dd></div>
+          <div><dt>Scheduled exits</dt><dd>{result.scheduled_exits?.length ?? 0}</dd></div>
+        </dl>
+        {result.buy_status === 'validation_pending' && <p className="muted">BUY signals require independent validation.</p>}
+        {result.buy_signals.map(signal => <p key={signal.ticker}>BUY {signal.ticker} · {signal.entry_session} open</p>)}
+        {result.sell_signals?.map(signal => <p key={signal.ticker}>
+          Early SELL {signal.ticker} · {signal.execution_session} open · {signal.cause.replace(/_/g, ' ')}
+        </p>)}
+        {result.scheduled_exits?.map(signal => <p key={signal.ticker}>Scheduled exit for {signal.ticker} on {signal.scheduled_session}.</p>)}
+      </div>
+      <div className="result-heading">
+        <h3>Exploratory candidates</h3>
+        <p className="muted">{result.qualified_pairs} qualified pairs · {result.eligible_stocks}/{history.universe_size} stocks eligible</p>
+      </div>
       {result.current_status && <p role="status">{result.current_status}</p>}
       {result.candidates.length > 0 ? <>
         {result.qualified_pairs > result.candidates.length && <p>Showing the {result.candidates.length} largest gaps.</p>}
         <div className="table-wrap"><table><thead><tr>
-          <th>Lagging stock</th><th>Pair</th><th>Gap</th><th>Signed gap (SD)</th><th>Correlation</th>
-          <th>Profitable / completed</th><th>Mean net return</th>
+          <th scope="col">Pair</th><th scope="col">Lagging stock</th><th scope="col">Gap</th>
+          <th scope="col" className="numeric">Past trades won</th><th scope="col" className="numeric">Avg. net return</th>
         </tr></thead><tbody>{result.candidates.map(candidate => {
           const key = candidate.left + ':' + candidate.right;
-          return <tr key={key}>
-            <td>{candidate.laggard}</td><td><button className="date-link" type="button"
+          return <tr key={key} className={selection === key ? 'selected-row' : undefined}>
+            <td><button className="date-link" type="button"
               aria-expanded={selection === key} onClick={() => setSelection(selection === key ? '' : key)}>
               {candidate.left} / {candidate.right}</button></td>
-            <td>{candidate.new_signal ? 'New' : 'Ongoing'}</td><td>{candidate.z_score.toFixed(2)}</td>
-            <td>{candidate.correlation.toFixed(2)}</td>
-            <td>{candidate.directional_evidence.wins} / {candidate.directional_evidence.count}</td>
-            <td>{pct(candidate.directional_evidence.mean_net_return)}</td>
+            <td>{candidate.laggard}</td><td>{candidate.new_signal ? 'New' : 'Ongoing'}</td>
+            <td className="numeric">{candidate.directional_evidence.wins} / {candidate.directional_evidence.count}</td>
+            <td className="numeric">{pct(candidate.directional_evidence.mean_net_return)}</td>
           </tr>;
         })}</tbody></table></div>
-        {pair && <PairPlot pair={pair} threshold={history.min_z}/>}
+        {pair && <div className="result-summary">
+          <p>Gap {pair.z_score.toFixed(2)} SD · Correlation {pair.correlation.toFixed(2)}</p>
+          <PairPlot pair={pair} threshold={history.min_z}/>
+        </div>}
       </> : !result.current_status && <p>No current pairs cleared both cutoffs.</p>}
-      <h3>Completed historical trades</h3>
-      <p>{history.profitable_trade_count} of {history.completed_trades} completed trades were profitable
-        from {history.from} through {history.through}. Mean across all completed trades was {pct(history.mean_net_return)}.
-        {' '}Trades entered at the next open, held five trading days, and included {(history.round_trip_cost * 100).toFixed(2)}% in costs.</p>
-      <label className="checkbox"><input type="checkbox" checked={profitableOnly}
-        onChange={event => {setProfitableOnly(event.target.checked); setShowMore(false);}}/> Show only profitable trades</label>
-      {trades.length > 0 ? <>
-        <p>Showing the {showMore ? Math.min(trades.length, 100) : Math.min(trades.length, 20)} most recent
-          {profitableOnly ? ' profitable trades.' : ' completed trades.'}</p>
-        {trades.length > 20 && <button type="button" onClick={() => setShowMore(!showMore)}>
-          {showMore ? 'Show fewer' : `Show latest ${Math.min(trades.length, 100)}`}
-        </button>}
-        <div className="table-wrap"><table><thead><tr>
-          <th>Gap date</th><th>Pair</th><th>Bought</th><th>Signed gap (SD)</th><th>Exit</th>
-          <th>Net return</th><th>SPY return</th><th>Spread narrowed</th>
-        </tr></thead><tbody>{trades.slice(0, showMore ? 100 : 20).map(trade =>
-          <tr key={trade.signal_date + trade.left + ':' + trade.right}>
-            <td>{trade.signal_date}</td><td>{trade.left} / {trade.right}</td><td>{trade.laggard}</td>
-            <td>{trade.z_score.toFixed(2)}</td><td>{trade.exit_date}</td><td>{pct(trade.net_return)}</td>
-            <td>{pct(trade.spy_return)}</td>
-            <td>{trade.spread_narrowed === null ? '—' : trade.spread_narrowed ? 'Yes' : 'No'}</td>
-          </tr>)}</tbody></table></div>
-      </> : <p>{profitableOnly ? 'No trades finished above zero after costs in this window.' : 'No completed trades in this window.'}</p>}
+      <div className="result-summary">
+        <h3>Completed historical trades</h3>
+        <p className="muted">{history.from} to {history.through} · Five trading days held · {(history.round_trip_cost * 100).toFixed(2)}% estimated cost</p>
+        <dl className="backtest-metrics">
+          <div><dt>Completed</dt><dd>{history.completed_trades}</dd></div>
+          <div><dt>Profitable</dt><dd>{history.profitable_trade_count}</dd></div>
+          <div><dt>Average return after costs</dt><dd>{pct(history.mean_net_return)}</dd></div>
+        </dl>
+      </div>
+      <details className="disclosure"><summary>Trade history</summary>
+        <label className="checkbox"><input type="checkbox" checked={profitableOnly}
+          onChange={event => {setProfitableOnly(event.target.checked); setShowMore(false);}}/> Show only profitable trades</label>
+        {trades.length > 0 ? <>
+          <p>Showing the {showMore ? Math.min(trades.length, 100) : Math.min(trades.length, 20)} most recent
+            {profitableOnly ? ' profitable trades.' : ' completed trades.'}</p>
+          {trades.length > 20 && <button type="button" onClick={() => setShowMore(!showMore)}>
+            {showMore ? 'Show fewer' : `Show latest ${Math.min(trades.length, 100)}`}
+          </button>}
+          <div className="table-wrap"><table><thead><tr>
+            <th>Gap date</th><th>Pair</th><th>Bought</th><th>Signed gap (SD)</th><th>Exit</th>
+            <th>Net return</th><th>SPY return</th><th>Spread narrowed</th>
+          </tr></thead><tbody>{trades.slice(0, showMore ? 100 : 20).map(trade =>
+            <tr key={trade.signal_date + trade.left + ':' + trade.right}>
+              <td>{trade.signal_date}</td><td>{trade.left} / {trade.right}</td><td>{trade.laggard}</td>
+              <td>{trade.z_score.toFixed(2)}</td><td>{trade.exit_date}</td><td>{pct(trade.net_return)}</td>
+              <td>{pct(trade.spy_return)}</td>
+              <td>{trade.spread_narrowed === null ? '—' : trade.spread_narrowed ? 'Yes' : 'No'}</td>
+            </tr>)}</tbody></table></div>
+        </> : <p>{profitableOnly ? 'No trades finished above zero after costs in this window.' : 'No completed trades in this window.'}</p>}
+      </details>
     </>}
   </>;
 }

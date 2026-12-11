@@ -66,13 +66,14 @@ function FeatureComparison({analogs, query}: {analogs: Analog[]; query: Result['
     <label>Analog date<select value={comparison.date} onChange={event => setDate(event.target.value)}>
       {analogs.map(analog => <option key={analog.date}>{analog.date}</option>)}
     </select></label>
-    <table><thead><tr><th>Feature</th><th>Query</th><th>Analog</th><th>Difference (standard deviations)</th></tr></thead>
+    <div className="table-wrap"><table><thead><tr><th>Feature</th><th>Query</th><th>Analog</th><th>Difference (standard deviations)</th></tr></thead>
       <tbody>{(Object.keys(features) as Feature[]).map(feature => {
         const format = (value: number) => feature === 'volume_ratio' ? value.toFixed(2) + '×' : percent(value);
         return <tr key={feature}><td>{features[feature].title}</td>
           <td>{format(query[feature])}</td><td>{format(comparison.features![feature])}</td>
           <td>{comparison.standardized_delta![feature].toFixed(2)}</td></tr>;
       })}</tbody></table>
+    </div>
   </details>;
 }
 
@@ -226,6 +227,7 @@ function Replay({api}: {api: string}) {
   const [raw, setRaw] = useState(false);
   const [shownHorizon, setShownHorizon] = useState(5);
   const [pilot, setPilot] = useState<Pilot | null>(null);
+  const [showAnalysis, setShowAnalysis] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const date = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -245,6 +247,7 @@ function Replay({api}: {api: string}) {
     setBusy(true);
     setError('');
     setResult(null);
+    setShowAnalysis(false);
     try {
       const response = await fetch(api + '/v1/explore?' + params);
       const body = await response.json();
@@ -269,51 +272,52 @@ function Replay({api}: {api: string}) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   return <>
+    <h2>Single-stock replay</h2>
+    <p>Find past days that resemble a stock’s move and compare what happened afterward.</p>
     <form ref={form} onSubmit={load}>
       <label>Source<select name="source" defaultValue="demo"><option value="demo">Offline demo</option><option value="yahoo">Yahoo Finance</option></select></label>
       <label>Ticker<input name="ticker" defaultValue="AAPL" required maxLength={10} list={pilot ? 'pilot-tickers' : undefined}/></label>
       {pilot && <datalist id="pilot-tickers">{pilot.members.map(member =>
         <option key={member.ticker} value={member.ticker} label={member.sector}/>)}</datalist>}
-      <label>As of<input ref={date} type="date" name="as_of"/></label>
-      <label>Mode<select name="mode"><option value="exploratory">Exploratory replay</option><option value="strict">Strict replay</option><option value="hindsight">Hindsight review</option></select></label>
-      <label>Ranking horizon<select name="horizon" defaultValue="5">{horizons.map(h => <option key={h} value={h}>{h} sessions</option>)}</select></label>
-      <label>Sector benchmark<select name="sector"><option value="">From pilot, if available</option>
-        <option value="none">None</option>{sectors.map(etf => <option key={etf}>{etf}</option>)}</select></label>
-      <label>Maximum neighbors<input name="k" type="number" min="1" max="100" defaultValue="30" required/></label>
-      <label>Maximum distance<input name="max_distance" type="number" min="0.01" step="any" placeholder="Optional"/></label>
-      <label>Analog lookback (sessions)<input name="lookback_sessions" type="number" min="1" placeholder="All history"/></label>
-      <label>Market weight<input name="environment_weight" type="number" min="0.01" max="0.99" step="0.01" defaultValue="0.40" required/></label>
+      <label>Screen date (optional)<input ref={date} type="date" name="as_of"/></label>
       <button disabled={busy}>{busy ? 'Loading…' : 'Explore'}</button>
+      <details onInvalid={event => {event.currentTarget.open = true;}}>
+        <summary>Advanced settings</summary>
+        <div className="controls advanced-controls">
+          <label>Mode<select name="mode"><option value="exploratory">Exploratory replay</option><option value="strict">Strict replay</option><option value="hindsight">Hindsight review</option></select></label>
+          <label>Ranking horizon<select name="horizon" defaultValue="5">{horizons.map(h => <option key={h} value={h}>{h} sessions</option>)}</select></label>
+          <label>Sector benchmark<select name="sector"><option value="">From pilot, if available</option>
+            <option value="none">None</option>{sectors.map(etf => <option key={etf}>{etf}</option>)}</select></label>
+          <label>Maximum neighbors<input name="k" type="number" min="1" max="100" defaultValue="30" required/></label>
+          <label>Maximum distance<input name="max_distance" type="number" min="0.01" step="any" placeholder="Optional"/></label>
+          <label>Analog lookback (sessions)<input name="lookback_sessions" type="number" min="1" placeholder="All history"/></label>
+          <label>Market weight<input name="environment_weight" type="number" min="0.01" max="0.99" step="0.01" defaultValue="0.40" required/></label>
+        </div>
+      </details>
     </form>
-    {pilot && <p>ITOT pilot dated {pilot.holdings_date} · {pilot.members.length} ticker suggestions.
+    {pilot && <p className="muted">ITOT pilot dated {pilot.holdings_date} · {pilot.members.length} ticker suggestions.
       Historical analysis using current membership is survivor-biased.</p>}
     {error && <p role="alert">{error}</p>}
     {result && analogs && summary && <>
       <p className="warning">{result.data_status === 'demo' && 'Synthetic demo data. '}{result.data_status === 'stale' && 'Yahoo data may be stale. '}
         {result.mode === 'hindsight' && 'Hindsight mode. Later outcomes are shown for inspection only. '}{result.warning}</p>
-      <h2>{result.ticker} · {result.as_of}</h2>
-      <p>Anomaly percentile {result.percentile.toFixed(1)} · {result.decision}</p>
-      <Plot points={result.points} analogs={analogs} observationCount={result.observation_count} projection={result.projection}/>
-      <h2>Historical analogs</h2>
+      <div className="result-summary">
+        <div className="result-heading">
+          <h3>{result.ticker} · {result.as_of}</h3>
+          <button className="secondary-action" type="button" onClick={exportEvidence}>Export evidence</button>
+        </div>
+        <p className="muted">{result.horizon}-session estimates · {result.decision}</p>
+        <dl className="backtest-metrics">
+          <div><dt>Similar dates</dt><dd>{summary.count}</dd></div>
+          <div><dt>Anomaly percentile</dt><dd>{result.percentile.toFixed(1)}</dd></div>
+          <div><dt>Weighted difference vs SPY after costs</dt><dd>{percent(summary.net_mean_excess_return)}</dd></div>
+        </dl>
+      </div>
+      <h3>Similar dates</h3>
       <div className="controls">
         <label className="checkbox"><input type="checkbox" checked={raw} onChange={event => setRaw(event.target.checked)}/> Include overlapping neighbors</label>
         <label>Display outcomes<select value={shownHorizon} onChange={event => setShownHorizon(Number(event.target.value))}>{horizons.map(h => <option key={h} value={h}>{h} sessions</option>)}</select></label>
-        <button onClick={exportEvidence}>Export evidence</button>
       </div>
-      <p>{summary.count} matches · Effective sample size {summary.effective_sample_size.toFixed(1)}</p>
-      <p>{result.horizon}-session estimates · Weighted excess {percent(summary.mean_excess_return)} ·
-        After 20 bps cost {percent(summary.net_mean_excess_return)} · Worst match {percent(summary.worst_excess_return)}</p>
-      {summary.excess_quantiles && <p>
-        Weighted outcome percentiles (10th / median / 90th) {percent(summary.excess_quantiles.p10)} /
-        {' '}{percent(summary.excess_quantiles.median)} / {percent(summary.excess_quantiles.p90)} ·
-        Above SPY {percent(summary.hit_rate)} · Below SPY {percent(summary.downside_frequency)}
-      </p>}
-      {result.unconditional_baseline && result.unconditional_baseline.count > 0 && <p>
-        Unconditional historical mean excess {percent(result.unconditional_baseline.mean_excess_return)}
-        {' '}across {result.unconditional_baseline.count} eligible dates, including overlaps.
-      </p>}
-      <ReturnPaths analogs={analogs} horizon={shownHorizon}/>
-      <FeatureComparison analogs={analogs} query={result.query}/>
       <div className="table-wrap"><table><thead><tr>
         <th>Date</th><th>Distance</th><th>Stock / market distance</th><th>Entry</th><th>Exit</th>
         <th>Stock return</th><th>SPY return</th><th>Excess</th>
@@ -335,6 +339,24 @@ function Replay({api}: {api: string}) {
           </> : <td colSpan={result.sector_benchmark ? 6 : 5}>Outcome unavailable</td>}
         </tr>;
       })}</tbody></table></div>
+      <button className="secondary-action" type="button" aria-expanded={showAnalysis}
+        onClick={() => setShowAnalysis(!showAnalysis)}>{showAnalysis ? 'Hide' : 'Show'} charts and match statistics</button>
+      {showAnalysis && <div className="result-summary">
+        <p>Effective sample size {summary.effective_sample_size.toFixed(1)} · Weighted difference vs SPY before costs
+          {' '}{percent(summary.mean_excess_return)} · Worst match {percent(summary.worst_excess_return)}</p>
+        {summary.excess_quantiles && <p>
+          Weighted outcome percentiles (10th / median / 90th) {percent(summary.excess_quantiles.p10)} /
+          {' '}{percent(summary.excess_quantiles.median)} / {percent(summary.excess_quantiles.p90)} ·
+          Above SPY {percent(summary.hit_rate)} · Below SPY {percent(summary.downside_frequency)}
+        </p>}
+        {result.unconditional_baseline && result.unconditional_baseline.count > 0 && <p>
+          Unconditional historical mean excess {percent(result.unconditional_baseline.mean_excess_return)}
+          {' '}across {result.unconditional_baseline.count} eligible dates, including overlaps.
+        </p>}
+        <Plot points={result.points} analogs={analogs} observationCount={result.observation_count} projection={result.projection}/>
+        <ReturnPaths analogs={analogs} horizon={shownHorizon}/>
+        <FeatureComparison analogs={analogs} query={result.query}/>
+      </div>}
     </>}
   </>;
 }

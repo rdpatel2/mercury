@@ -50,14 +50,18 @@ function PairTradeReplay({pair, gapTrade, horizon, cost}: {
       <button type="button" aria-pressed={!fromScreenDate} onClick={() => setFromScreenDate(false)}>From gap start</button>
       <button type="button" aria-pressed={fromScreenDate} onClick={() => setFromScreenDate(true)}>From screen date</button>
     </div>}
-    <p>{fromScreenDate ? 'Hypothetical entry based on the screen date' : 'Gap start'} {trade.signal_date} · Buy the lagging stock
-      {' '}{pair.laggard} at the next open · Hold for {horizon} {horizon === 1 ? 'trading day' : 'trading days'}.</p>
-    <p>Entry open {trade.entry_date}{price(trade.entry_price)} · Exit open {trade.exit_date}{price(trade.exit_price)}.</p>
-    {trade.status === 'completed' ? <dl className="backtest-metrics">
-      <div><dt>{pair.laggard} return after {(cost * 100).toFixed(2)}% estimated cost</dt><dd>{formatReturn(trade.net_return)}</dd></div>
-      <div><dt>SPY over the same dates, before costs</dt><dd>{formatReturn(trade.spy_return)}</dd></div>
-    </dl> : <p role="status">{replayStatus[trade.status]}</p>}
-    <p>Replay uses estimated adjusted opening prices and can include sessions after the screen date.</p>
+    <p className="muted">{fromScreenDate ? 'Hypothetical signal' : 'Gap start'} {trade.signal_date} · Buy {pair.laggard} ·
+      {' '}{horizon} {horizon === 1 ? 'trading day' : 'trading days'} held</p>
+    <dl className="backtest-metrics">
+      <div><dt>Entry open</dt><dd>{trade.entry_date}{price(trade.entry_price)}</dd></div>
+      <div><dt>Exit open</dt><dd>{trade.exit_date}{price(trade.exit_price)}</dd></div>
+      {trade.status === 'completed' && <>
+        <div><dt>{pair.laggard} after costs</dt><dd>{formatReturn(trade.net_return)}</dd></div>
+        <div><dt>SPY before costs</dt><dd>{formatReturn(trade.spy_return)}</dd></div>
+      </>}
+    </dl>
+    {trade.status !== 'completed' && <p role="status">{replayStatus[trade.status]}</p>}
+    <p className="muted">Estimated opening prices · {(cost * 100).toFixed(2)}% estimated cost · May include sessions after the screen date</p>
   </section>;
 }
 
@@ -91,7 +95,13 @@ export function PairScreen({api}: {api: string}) {
   const [busy, setBusy] = useState(false);
   const [selectedPair, setSelectedPair] = useState('');
   const [showReplay, setShowReplay] = useState(false);
+  const [showCharts, setShowCharts] = useState(false);
   const selected = result?.pairs.find(pair => pair.left + ':' + pair.right === selectedPair) ?? result?.pairs[0];
+  function selectPair(pair: Pair, replay: boolean) {
+    if (pair !== selected) setShowCharts(false);
+    setSelectedPair(pair.left + ':' + pair.right);
+    setShowReplay(replay);
+  }
   async function scan(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const parameters = new URLSearchParams({include_evidence: 'true'});
@@ -102,6 +112,7 @@ export function PairScreen({api}: {api: string}) {
     setResult(null);
     setSelectedPair('');
     setShowReplay(false);
+    setShowCharts(false);
     setError('');
     try {
       const response = await fetch(api + '/v1/pairs?' + parameters);
@@ -116,8 +127,8 @@ export function PairScreen({api}: {api: string}) {
     }
   }
   return <>
-    <h2>Pilot pair screen</h2>
-    <p>Find correlated stocks with unusual gaps and see what happened when past gaps of the same direction appeared.</p>
+    <h2>Pair screen</h2>
+    <p>Find stocks that have fallen behind a peer and see what happened after similar gaps.</p>
     <form onSubmit={scan}>
       <label>Source<select name="source">
         <option value="yahoo">Yahoo Finance</option><option value="demo">Simulated data</option>
@@ -126,15 +137,15 @@ export function PairScreen({api}: {api: string}) {
       <label>Trading days held<select name="horizon" defaultValue="5">
         {[1, 5, 10, 20].map(h => <option key={h} value={h}>{h}</option>)}
       </select></label>
+      <button disabled={busy}>{busy ? 'Screening…' : 'Screen pairs'}</button>
       <details onInvalid={event => {event.currentTarget.open = true;}}>
-        <summary>Advanced</summary>
+        <summary>Advanced settings</summary>
         <div className="controls advanced-controls">
           <label>Fit window (sessions)<input name="lookback" type="number" min="20" max="504" defaultValue="120" required/></label>
           <label>Minimum correlation<input name="min_correlation" type="number" min="0" max="1" step=".01" defaultValue=".70" required/></label>
           <label>Minimum gap (standard deviations)<input name="min_z" type="number" min=".1" step=".1" defaultValue="2" required/></label>
         </div>
       </details>
-      <button disabled={busy}>{busy ? 'Screening…' : 'Screen pairs'}</button>
     </form>
     {busy && <p role="status">Loading pilot histories and ranking pairs. The first Yahoo scan can take a minute or more.</p>}
     {error && <p role="alert">{error}</p>}
@@ -142,46 +153,51 @@ export function PairScreen({api}: {api: string}) {
       <p className="warning">{result.source === 'demo' ? 'Simulated data with an intentionally planted gap.' :
         "Historical market data from Yahoo Finance. Past results use today's stock list."}
         {' '}The screen identifies research candidates. Historical outcomes use estimated adjusted opens.</p>
-      <p>{result.as_of} · {result.eligible_stocks} of {result.universe_size} pilot stocks eligible ·
-        {' '}{result.correlated_pairs} pairs met the correlation cutoff · {result.qualified_pairs} met the gap cutoff.</p>
-      {result.excluded_tickers.length > 0 && <details><summary>Excluded stocks ({result.excluded_tickers.length})</summary>
-        <p>{result.excluded_tickers.join(', ')}</p>
-        {result.unavailable_tickers.length > 0 && <p>Histories unavailable from source: {result.unavailable_tickers.join(', ')}</p>}
-      </details>}
+      <div className="result-heading">
+        <h3>Screened pairs <span className="muted">· {result.as_of}</span></h3>
+        <p className="muted">{result.pairs.length} shown · {result.qualified_pairs} qualified</p>
+      </div>
       {result.pairs.length === 0 ? <p>No pairs met both thresholds for this session.</p> : <>
-        <p>Ranked by gap size. Select a pair to see what happened after similar gaps.</p>
-        <div className="table-wrap"><table><thead><tr>
-          <th>Pair and sectors</th><th>Lagging stock</th><th scope="col">Gap start date</th><th>Signed gap (SD)</th><th>Return correlation</th><th>Hedge ratio</th>
-          <th>Past events</th><th>Spread narrowed</th><th>Long leg profitable</th><th>Mean net long return</th>
+        <div className="table-wrap"><table aria-label="Screened pairs ranked by gap size"><thead><tr>
+          <th scope="col">Pair</th><th scope="col">Lagging stock</th><th scope="col">Gap start date</th>
+          <th scope="col" className="numeric">Past outcomes</th>
         </tr></thead><tbody>{result.pairs.map(pair =>
-          <tr key={pair.left + ':' + pair.right}>
+          <tr key={pair.left + ':' + pair.right} className={pair === selected ? 'selected-row' : undefined}>
             <td><button className="date-link" type="button"
-              aria-pressed={pair === selected} onClick={() => {
-                setSelectedPair(pair.left + ':' + pair.right);
-                setShowReplay(false);
-              }}>
-              {pair.left} / {pair.right}</button><br/><small>{pair.left_sector} / {pair.right_sector}</small></td>
+              aria-pressed={pair === selected} onClick={() => selectPair(pair, false)}>
+              {pair.left} / {pair.right}</button></td>
             <td>{pair.laggard}</td><td>{pair.gap_start_date ?? '—'}{pair.gap_trade && <><br/>
               <button className="date-link" type="button" aria-label={`Backtest this trade for ${pair.left} / ${pair.right}`}
-                onClick={() => {setSelectedPair(pair.left + ':' + pair.right); setShowReplay(true);}}>Backtest this trade</button>
+                onClick={() => selectPair(pair, true)}>Backtest this trade</button>
             </>}</td>
-            <td>{pair.z_score.toFixed(2)}</td><td>{pair.correlation.toFixed(2)}</td>
-            <td>{pair.hedge_ratio.toFixed(2)}</td><td>{pair.history.count}</td>
-            <td>{percent(pair.history.convergence_rate)}</td><td>{percent(pair.history.net_profit_rate)}</td>
-            <td>{percent(pair.history.mean_net_return)}</td>
+            <td className="numeric">{pair.history.count} cases<br/>
+              <small>{pair.history.mean_net_return === null ? 'Avg. unavailable' :
+                `${formatReturn(pair.history.mean_net_return)} avg.`}</small></td>
           </tr>)}</tbody></table></div>
         {selected && <section aria-label={`Evidence for ${selected.left} and ${selected.right}`}>
           {showReplay && selected.gap_trade && <PairTradeReplay key={selected.left + ':' + selected.right}
             pair={selected} gapTrade={selected.gap_trade} horizon={result.horizon} cost={result.round_trip_cost}/>}
-          {selected.evidence && result.evidence_from && <>
-            <h3>{selected.laggard} · compared with {selected.laggard === selected.left ? selected.right : selected.left}</h3>
-            <p>Earlier gaps for this pair with the same stock falling behind.</p>
-            <PairEvidenceCard evidence={selected.evidence} from={result.evidence_from} through={result.as_of}
-              horizon={result.horizon} cost={result.round_trip_cost}/>
-          </>}
-          <PairPlot pair={selected} threshold={result.min_z}/>
+          {selected.evidence && result.evidence_from &&
+            <PairEvidenceCard title={`Similar cases · ${selected.left} / ${selected.right}`}
+              evidence={selected.evidence} from={result.evidence_from} through={result.as_of}
+              horizon={result.horizon} cost={result.round_trip_cost}/>}
+          <button className="secondary-action" type="button" aria-expanded={showCharts}
+            onClick={() => setShowCharts(!showCharts)}>{showCharts ? 'Hide' : 'Show'} charts and pair statistics</button>
+          {showCharts && <div className="result-summary">
+            <p>{selected.left_sector} / {selected.right_sector} · Gap {selected.z_score.toFixed(2)} SD ·
+              {' '}Correlation {selected.correlation.toFixed(2)} · Hedge ratio {selected.hedge_ratio.toFixed(2)}</p>
+            <p>Spread narrowed in {percent(selected.history.convergence_rate)} of past cases ·
+              {' '}Lagging stock profitable in {percent(selected.history.net_profit_rate)}</p>
+            <PairPlot pair={selected} threshold={result.min_z}/>
+          </div>}
         </section>}
       </>}
+      <details className="disclosure"><summary>Screen coverage</summary>
+        <p>{result.eligible_stocks} of {result.universe_size} stocks eligible ·
+          {' '}{result.correlated_pairs} pairs met the correlation cutoff.</p>
+        {result.excluded_tickers.length > 0 && <p>Excluded stocks: {result.excluded_tickers.join(', ')}.</p>}
+        {result.unavailable_tickers.length > 0 && <p>Price histories unavailable: {result.unavailable_tickers.join(', ')}.</p>}
+      </details>
     </>}
   </>;
 }
