@@ -27,6 +27,7 @@ from quant_engine.pairs import ROUND_TRIP_COST, PairDemoProvider, screen_pairs
 from quant_engine.providers import DemoProvider, YahooProvider, load_snapshot, read_frozen_bars
 from quant_engine.research import HORIZONS, calendar, explore, last_completed_session
 from quant_engine.universe import PILOT_PATH, SECTOR_BENCHMARKS
+from quant_engine.universe_divergence import explore_universe, synthetic_universe
 
 app = FastAPI(title="Market Anomaly Explorer")
 app.add_middleware(
@@ -175,6 +176,28 @@ def get_pair_screen(
     return dict(result, source=source, holdings_date=manifest["holdings_date"],
                 survivor_biased=source == "yahoo", unavailable_tickers=unavailable,
                 provenance={symbol: provenance[symbol] for symbol in sorted(used)})
+
+
+@app.get("/v1/universe/divergence")
+def get_universe_divergence(
+    as_of: date | None = None,
+    source: Literal["yahoo", "demo"] = "demo",
+    ticker: str | None = Query(None, pattern=r"^[A-Za-z0-9.\-]{1,10}$"),
+):
+    if source == "demo":
+        bars, members = synthetic_universe()
+        latest = max(frame.index.max() for frame in bars.values())
+        cutoff = min(pd.Timestamp(as_of), latest) if as_of else latest
+        holdings_date, provenance = None, {}
+    else:
+        manifest = get_pilot_universe()
+        members, holdings_date = manifest["members"], manifest["holdings_date"]
+        bars, provenance, _, cutoff = _load_pair_prices(source, members, as_of)
+    try:
+        report = explore_universe(bars, members, cutoff, ticker.upper() if ticker else None)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return dict(report, source=source, holdings_date=holdings_date, provenance=provenance)
 
 
 @app.get("/v1/pairs/backtest")
