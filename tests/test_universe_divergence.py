@@ -5,8 +5,11 @@ import numpy as np
 import pandas as pd
 
 import api
+from quant_engine.convergence import (
+    HOLD, MAX_MARKET_DISTANCE, MAX_SCORE_GAP, Context, neighbors, outcomes, stock_context,
+)
 from quant_engine.universe_divergence import (
-    CALIBRATION, HOLD, MAX_MARKET_DISTANCE, MAX_SCORE_GAP, FactorFit, _fit, _matches, _residuals, explore_universe,
+    CALIBRATION, _fit, _residuals, explore_universe,
     synthetic_universe,
 )
 
@@ -52,6 +55,8 @@ def test_demo_api_has_both_directions_and_same_stock_mature_matches():
             if name == "market_matched":
                 assert row["market_distance"] <= MAX_MARKET_DISTANCE
             assert row["gap_closed"] is not None
+            assert isinstance(row["half_closed"], bool)
+            assert np.isclose(row["net_trade"], row["stock_return"] - result["validation"]["round_trip_cost"])
     assert result["holding_sessions"] == HOLD
 
 
@@ -65,22 +70,17 @@ def test_missing_pilot_coverage_is_reported():
 def test_market_matching_allows_small_opposite_moves_and_zero_followup_preserves_gap():
     dates = pd.date_range("2024-01-01", periods=80)
     returns = np.zeros((len(dates), 12))
-    errors = returns.copy()
     scores = np.full_like(returns, np.nan)
     scores[[45, 55, 79], 0] = -2.5
-    errors[[45, 55, 79], 0] = -0.01
-    market = np.zeros((len(dates), 4))
+    market = np.zeros((len(dates), 8))
     market[[45, 55, 79], 0] = [-0.0001, 0.1, 0.0001]
-    rng = np.random.default_rng(42)
-    loadings, _ = np.linalg.qr(rng.normal(size=(12, 3)))
-    fit = FactorFit(np.arange(12), np.zeros(12), np.ones(12), loadings, 1)
-    matches = _matches(scores, market, 79, 0, np.full_like(returns, 100), dates,
-                       errors, [fit] * len(dates), returns, 12)
-    assert len(matches["divergence_only"]) == 2
-    assert len(matches["market_matched"]) == 1
-    match = matches["market_matched"][0]
-    assert match["universe_return"] < 0 < market[-1, 0]
-    assert match["gap_closed"] == 0
+    context = Context(market[:, :4], market, np.full_like(market, .001), 5)
+    cases = neighbors(79, 0, scores, context, np.ones_like(returns, dtype=bool))
+    assert len(cases.select("divergence_only", (1, 1, 1))) == 2
+    matched = cases.dates[cases.select("market_matched", (1, 1, 1))]
+    assert list(matched) == [45]
+    hit, closed = outcomes(np.array([-.01]), np.zeros((HOLD + 1, 1)))
+    assert hit[0] == 0 and closed[0] == 0
 
 
 def test_sparse_peer_correction_finds_planted_link_without_target_leakage():
@@ -103,3 +103,58 @@ def test_sparse_peer_correction_finds_planted_link_without_target_leakage():
     day[1] = np.nan
     factor, sparse = _model_errors(fit, day, 12)
     assert sparse[0] == factor[0]
+
+
+def test_half_gap_counts_temporary_recovery_by_fifth_close_only():
+    future = np.zeros((HOLD + 1, 4))
+    future[1, 0], future[2, 0] = -.6, .6
+    future[HOLD - 1, 1] = .5
+    future[HOLD, 2] = -.8
+    future[3, 3] = np.nan
+    hit, final = outcomes(np.array([1., -1., 1., 1.]), future)
+    np.testing.assert_equal(hit, [1, 1, 0, np.nan])
+    np.testing.assert_allclose(final, [0, .5, .8, np.nan])
+
+
+def test_sector_rotation_distinguishes_identical_market_averages_without_own_return():
+    returns = np.zeros((100, 5))
+    returns[[50, 90], 1:] = [.02, .02, -.02, -.02]
+    returns[65, 1:] = [-.02, -.02, .02, .02]
+    sectors = np.array(["A", "A", "A", "B", "B"])
+    scores = np.full_like(returns, -2.5)
+    volume = np.ones_like(scores)
+    context = stock_context(returns, sectors, 0, scores, volume, 4)
+    returns[:, 0] = 1.
+    changed = stock_context(returns, sectors, 0, scores, volume, 4)
+    np.testing.assert_equal(changed.values, context.values)
+    realized = np.zeros_like(scores, dtype=bool)
+    realized[[50, 65, 88], 0] = True
+    cases = neighbors(90, 0, scores, context, realized)
+    assert list(cases.dates) == [50, 65]  # The more recent outcome is still open.
+    np.testing.assert_allclose(cases.broad, 0., atol=1e-10)
+    assert cases.sector[0] == 0 < cases.sector[1]
+    assert list(cases.dates[cases.select("sector_path", (1, 1, 1))]) == [50]
+
+
+def test_changing_holdout_outcomes_cannot_change_weights_or_calibration():
+    from quant_engine.convergence import evaluate
+    rng = np.random.default_rng(9)
+    size = 450
+    features = rng.normal(0, .3, (size, 8))
+    context = Context(features[:, :4], features, np.ones_like(features), 5)
+    dates = pd.bdate_range("2020-01-01", periods=size)
+    scores = np.full((size, 2), 2.5)
+    eligible = np.ones_like(scores, dtype=bool)
+    labels = rng.integers(0, 2, scores.shape).astype(float)
+    def check():
+        return evaluate(scores, [context] * 2, labels, eligible, scores * 0, dates, 2)
+    weights, bins, validation = check()
+    first = dates.get_loc(validation["from"])
+    labels[first:] = 0
+    later_weights, later_bins, later = check()
+    assert weights == later_weights
+    for method in bins:
+        np.testing.assert_equal(bins[method], later_bins[method])
+        assert later["methods"][method]["covered"] == later["eligible"]
+    assert later["common"] == validation["common"] == 120
+    assert later["hit_rate"] == 0 < validation["hit_rate"]
