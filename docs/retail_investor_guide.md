@@ -6,7 +6,7 @@ Use Mercury to find an unusual move, investigate what caused it, and see whether
 
 If you're new to the app, open **Start here** and select **Try a guided example**. Look at the price chart, compare gains and losses from similar simulated cases, and record your own prediction before revealing the result.
 
-Open **Track signals → Experimental signals** and select **Refresh experimental snapshot** after the market close. Check the capture date before treating an observation as current. If no recent capture is available, open **Find pairs** and select **Screen pairs** to explore Yahoo Finance data, or choose **Simulated data** to learn the controls. See the [local setup instructions](../README.md#run-locally).
+Open **Track signals → Experimental signals** and select **Refresh experimental snapshot** after the market close. Check the capture date before treating an observation as current. If no recent capture is available, open **Find divergences → Pair screen** and select **Screen pairs** to explore Yahoo Finance data, or choose **Simulated data** to learn the controls. See the [local setup instructions](../README.md#run-locally).
 
 Open a candidate and read the stock, its comparison peer, and the failed gates. A gap of **2 SD** means the fitted price relationship is unusually far from its recent norm. It does not tell you how likely the stock is to rebound. A candidate marked **Experimental BUY** passed its research rules. A candidate marked **No paper trade** shows the first reason the rule skipped the paper entry. An empty list is a valid result.
 

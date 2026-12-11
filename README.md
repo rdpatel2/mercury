@@ -24,7 +24,7 @@ npm run dev
 
 Open http://127.0.0.1:5173. Select **Try a guided example** to explore simulated prices and record a prediction in the practice journal before revealing the outcome. The example runs without the API, and the journal is saved in the current browser.
 
-Under **Research tools**, open **Find pairs** to scan the pilot, **Track signals** to review signals and paper activity, or **Test ideas** to replay and validate results.
+Under **Research tools**, open **Find divergences** to explore the universe or screen pairs, **Track signals** to review signals and paper activity, or **Test ideas** to replay and validate results. See [universe divergence methodology](docs/universe_divergence.md) for the 3D view and the same-stock historical comparisons.
 
 In **Test ideas → Single-stock replay**, select **Explore**. The offline demos are synthetic. For real data, select **Yahoo Finance**. Select a historical date to bound the research. Choose a sector ETF under **Advanced settings** for a secondary benchmark. **Display outcomes** changes the horizon shown in the table and return paths while preserving the selected ranking horizon. Open **Show charts and match statistics** to view outcome percentiles and change the chart axes, projection, or dimensions. **Export evidence** downloads parameters, snapshot identifiers, results and reason codes as JSON.
 

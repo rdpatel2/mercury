@@ -73,6 +73,17 @@ tbody tr:last-child td {border-bottom: 0}
 .practice-journal label {width: min(100%, 28rem)}
 .practice-journal textarea {resize: vertical}
 .practice-journal dd {overflow-wrap: anywhere; white-space: pre-wrap}
+.universe-layout {display: grid; grid-template-columns: minmax(0, 3fr) minmax(11rem, 1fr); gap: .75rem}
+.universe-bubble .return-paths {height: clamp(18rem, 46vw, 32rem)}
+.universe-ranked {list-style: none; margin: 0; padding: 0}
+.universe-ranked li {display: flex; flex-wrap: wrap; justify-content: space-between; gap: .35rem; align-items: center; border-bottom: 1px solid var(--line)}
+.universe-ranked li:last-child {border-bottom: 0}
+.universe-ranked span {font-size: .8rem; font-variant-numeric: tabular-nums}
+.universe-ranked button[aria-pressed=true] {font-weight: 750}
+
+@media (max-width: 650px) {
+  .universe-layout {grid-template-columns: minmax(0, 1fr)}
+}
 
 @media (max-width: 520px) {
   .app-header {justify-content: flex-start}

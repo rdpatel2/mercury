@@ -8,6 +8,7 @@ import {PairValidation} from './pair-validation';
 import {PairForward} from './pair-forward';
 import {PairExperimental} from './pair-experimental';
 import {GuidedExample} from './guided-example';
+import {UniverseDivergence} from './universe-divergence';
 import './style.css';
 
 const horizons = [1, 5, 10, 20];
@@ -367,7 +368,7 @@ function Replay({api}: {api: string}) {
 }
 
 const researchGroups = [
-  {label: 'Find pairs', views: [['pairs', 'Pair screen']]},
+  {label: 'Find divergences', views: [['universe', 'Universe divergence'], ['pairs', 'Pair screen']]},
   {label: 'Track signals', views: [['dashboard', 'Signals dashboard'], ['experimental', 'Experimental signals']]},
   {label: 'Test ideas', views: [
     ['backtest', 'Pair backtest'], ['replay', 'Single-stock replay'],
@@ -386,7 +387,7 @@ function App() {
       <nav aria-label="Main views">
         <button type="button" aria-pressed={view === 'guide'} onClick={() => setView('guide')}>Start here</button>
         <button type="button" aria-pressed={view !== 'guide'}
-          onClick={() => {if (view === 'guide') setView('pairs');}}>Research tools</button>
+          onClick={() => {if (view === 'guide') setView('universe');}}>Research tools</button>
       </nav>
     </header>
     {view === 'guide' ? <GuidedExample openResearch={() => setView('pairs')} openPaperPortfolio={() => setView('paper')}/> :
@@ -402,6 +403,7 @@ function App() {
         <div className="research-content">
           {activeResearchView === 'experimental' && <PairExperimental api={api} focusPaper={view === 'paper'}/>}
           {view === 'dashboard' && <PairDashboard api={api}/>}
+          {view === 'universe' && <UniverseDivergence api={api}/>}
           {view === 'pairs' && <PairScreen api={api}/>}
           {view === 'backtest' && <PairBacktest api={api}/>}
           {view === 'validation' && <PairValidation api={api}/>}
