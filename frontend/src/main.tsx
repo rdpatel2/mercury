@@ -339,35 +339,49 @@ function Replay({api}: {api: string}) {
   </>;
 }
 
-const researchViews = [
-  ['pairs', 'Pair screen'], ['dashboard', 'Signals dashboard'], ['experimental', 'Experimental signals'],
-  ['backtest', 'Pair backtest'], ['validation', 'Pair validation'], ['forward', 'Prospective study'],
-  ['replay', 'Single-stock replay'],
+const researchGroups = [
+  {label: 'Find pairs', views: [['pairs', 'Pair screen']]},
+  {label: 'Track signals', views: [['dashboard', 'Signals dashboard'], ['experimental', 'Experimental signals']]},
+  {label: 'Test ideas', views: [
+    ['backtest', 'Pair backtest'], ['replay', 'Single-stock replay'],
+    ['validation', 'Pair validation'], ['forward', 'Prospective study'],
+  ]},
 ] as const;
 
 function App() {
-  const [view, setView] = useState<'guide' | 'paper' | typeof researchViews[number][0]>('guide');
+  const [view, setView] = useState<'guide' | 'paper' | typeof researchGroups[number]['views'][number][0]>('guide');
   const activeResearchView = view === 'paper' ? 'experimental' : view;
+  const group = researchGroups.find(item => item.views.some(([key]) => key === activeResearchView));
   const api = import.meta.env.VITE_API_ORIGIN || 'http://127.0.0.1:8000';
   return <main>
-    <h1>Market Anomaly Explorer</h1>
-    <nav className="controls" aria-label="Main views">
-      <button type="button" aria-pressed={view === 'guide'} onClick={() => setView('guide')}>Start here</button>
-      <button type="button" aria-pressed={view !== 'guide'}
-        onClick={() => {if (view === 'guide') setView('pairs');}}>Research tools</button>
-    </nav>
+    <header className="app-header">
+      <h1>Market Anomaly Explorer</h1>
+      <nav aria-label="Main views">
+        <button type="button" aria-pressed={view === 'guide'} onClick={() => setView('guide')}>Start here</button>
+        <button type="button" aria-pressed={view !== 'guide'}
+          onClick={() => {if (view === 'guide') setView('pairs');}}>Research tools</button>
+      </nav>
+    </header>
     {view === 'guide' ? <GuidedExample openResearch={() => setView('pairs')} openPaperPortfolio={() => setView('paper')}/> :
-      <nav className="controls research-nav" aria-label="Research views">
-        {researchViews.map(([key, label]) => <button key={key} type="button" aria-pressed={activeResearchView === key}
-          onClick={() => setView(key)}>{label}</button>)}
-      </nav>}
-    {activeResearchView === 'experimental' && <PairExperimental api={api} focusPaper={view === 'paper'}/>}
-    {view === 'dashboard' && <PairDashboard api={api}/>}
-    {view === 'pairs' && <PairScreen api={api}/>}
-    {view === 'backtest' && <PairBacktest api={api}/>}
-    {view === 'validation' && <PairValidation api={api}/>}
-    {view === 'forward' && <PairForward api={api}/>}
-    {view === 'replay' && <Replay api={api}/>}
+      <div className="research-workspace">
+        <nav className="research-nav" aria-label="Research tasks">
+          {researchGroups.map(item => <button key={item.label} type="button" aria-pressed={group === item}
+            onClick={() => {if (group !== item) setView(item.views[0][0]);}}>{item.label}</button>)}
+        </nav>
+        {group && group.views.length > 1 && <nav className="tool-nav" aria-label={group.label + ' tools'}>
+          {group.views.map(([key, label]) => <button key={key} type="button" aria-pressed={activeResearchView === key}
+            onClick={() => setView(key)}>{label}</button>)}
+        </nav>}
+        <div className="research-content">
+          {activeResearchView === 'experimental' && <PairExperimental api={api} focusPaper={view === 'paper'}/>}
+          {view === 'dashboard' && <PairDashboard api={api}/>}
+          {view === 'pairs' && <PairScreen api={api}/>}
+          {view === 'backtest' && <PairBacktest api={api}/>}
+          {view === 'validation' && <PairValidation api={api}/>}
+          {view === 'forward' && <PairForward api={api}/>}
+          {view === 'replay' && <Replay api={api}/>}
+        </div>
+      </div>}
   </main>;
 }
 

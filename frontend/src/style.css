@@ -1,19 +1,82 @@
-body{font:16px system-ui;margin:0;background:#f4f6f8;color:#182b38}main{max-width:1100px;margin:auto;padding:2rem}form{display:flex;gap:1rem;flex-wrap:wrap;align-items:end}label{display:grid;gap:.3rem}input,select,button{font:inherit;padding:.4rem}button{background:#155a76;color:white;border:0;padding:.55rem 1rem}.warning{background:#fff0c9;padding:1rem}.plot{height:550px;background:white}table{border-collapse:collapse;background:white}th,td{text-align:left;padding:.5rem 1rem;border-bottom:1px solid #ddd}
+:root {
+  font: 16px/1.5 system-ui, sans-serif;
+  color: #182b38;
+  background: #f2f5f7;
+  --surface: #fff;
+  --line: #d4dee5;
+  --muted: #485f70;
+  --accent: #155a76;
+  --tint: #eaf3f7;
+}
 
-.controls {display:flex; flex-wrap:wrap; gap:1rem; align-items:end}
-.checkbox {display:flex; align-items:center; gap:.4rem}
-.table-wrap {overflow-x:auto}
-button:disabled {opacity:.65}
-.date-link {padding:0; color:#155a76; background:none; text-decoration:underline; cursor:pointer}
-.return-paths {height:20rem;background:white;margin:.75rem 0}
-nav button[aria-pressed=false] {background:white;color:#155a76;box-shadow:inset 0 0 0 1px #155a76}
-.backtest-metrics {display:flex;flex-wrap:wrap;gap:1.25rem}
-.backtest-metrics dd {margin:.2rem 0 0;font-size:1.3rem;font-weight:600}
-.research-nav {margin-top:1rem}
-.guided-example > section {margin:1.5rem 0}
-.evidence-card {background:white;border:1px solid #d9e1e5;padding:1rem}
-.evidence-card h3 {margin-top:0}
-.advanced-controls {margin-top:.75rem}
-.practice-journal label {width:min(100%, 28rem)}
-.practice-journal textarea {font:inherit;padding:.4rem;resize:vertical}
-.practice-journal dd {overflow-wrap:anywhere;white-space:pre-wrap}
+* {box-sizing: border-box}
+body {margin: 0}
+main {max-width: 1160px; margin: auto; padding: 1.5rem clamp(.75rem, 3vw, 2rem) 3rem}
+h1, h2, h3, h4 {line-height: 1.24}
+h1 {font-size: clamp(1.15rem, 3vw, 1.5rem); margin: 0}
+h2 {font-size: clamp(1.45rem, 3vw, 1.9rem); margin: 0 0 .5rem}
+h3 {font-size: 1.12rem; margin: 0 0 .4rem}
+p {margin: .5rem 0 .8rem}
+
+.app-header {display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .75rem; margin-bottom: 1.15rem}
+nav, .controls, form {display: flex; flex-wrap: wrap; gap: .5rem .65rem; align-items: center}
+nav button {background: transparent; color: var(--accent)}
+nav button[aria-pressed=true] {background: var(--tint); color: #124763}
+.research-workspace {min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 1rem}
+.research-nav, .tool-nav {padding: .55rem clamp(.65rem, 2.7vw, 1.5rem); border-bottom: 1px solid var(--line)}
+.research-nav {background: #f8fafb; border-radius: 1rem 1rem 0 0}
+.research-nav button {padding-inline: .8rem; font-weight: 650}
+.tool-nav {gap: .25rem .5rem}
+.tool-nav button {font-size: .875rem; padding-inline: .65rem}
+.research-content, .guided-example {padding: clamp(.85rem, 2.7vw, 1.5rem); min-width: 0}
+.guided-example {background: var(--surface); border: 1px solid var(--line); border-radius: 1rem}
+.research-content > section, .guided-example > section {margin: 1.35rem 0}
+.research-content > h3 {margin-top: 1.2rem}
+
+form {align-items: end; gap: .65rem; margin: .75rem 0}
+label {display: grid; gap: .2rem; min-width: 0; font-size: .875rem; font-weight: 600}
+input, select, button, textarea {font: inherit}
+input, select, textarea {min-width: 0; max-width: 100%; padding: .4rem .55rem; border: 1px solid #a8bac7; border-radius: .35rem; color: inherit; background: var(--surface)}
+input[type=number] {width: 7rem}
+button {min-height: 2.375rem; padding: .45rem .85rem; border: 0; border-radius: .4rem; background: var(--accent); color: white; cursor: pointer}
+button:hover:not(:disabled) {filter: brightness(.92)}
+button:disabled {opacity: .65; cursor: default}
+:focus-visible {outline: 2px solid var(--accent); outline-offset: 3px}
+.secondary-action {background: var(--tint); color: var(--accent)}
+.date-link {min-height: 2rem; padding: .1rem 0; color: var(--accent); background: transparent; text-decoration: underline}
+.checkbox {display: flex; align-items: center; gap: .4rem; font-weight: 500}
+.checkbox input {margin: 0}
+.advanced-controls {margin-top: .6rem; align-items: end}
+form > details {width: 100%; order: 1}
+summary {cursor: pointer; color: var(--accent); font-weight: 600}
+.disclosure {border-top: 1px solid var(--line); margin: 1rem 0; padding: .65rem 0 0}
+.warning {font-size: .875rem; background: #fff4d8; border-left: 3px solid #ac7614; padding: .55rem .75rem; border-radius: .25rem}
+.muted {color: var(--muted); font-size: .875rem}
+.result-heading {display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .4rem .75rem; margin: 1rem 0 .5rem}
+.result-heading h3, .result-heading p {margin: 0}
+.result-summary {margin: .75rem 0; padding: .8rem; background: #f6f9fb; border: 1px solid var(--line); border-radius: .5rem}
+.result-summary :last-child {margin-bottom: 0}
+.evidence-card {background: var(--surface); border: 1px solid var(--line); padding: .8rem; border-radius: .5rem; margin: .65rem 0}
+
+.table-wrap {overflow-x: auto; max-width: 100%; margin: .5rem 0; border: 1px solid var(--line); border-radius: .5rem}
+table {width: 100%; border-collapse: collapse; background: var(--surface); font-size: .875rem; font-variant-numeric: tabular-nums}
+th, td {text-align: left; padding: .42rem .7rem; border-bottom: 1px solid var(--line); vertical-align: middle}
+th {background: #edf3f6; white-space: nowrap}
+tbody tr:last-child td {border-bottom: 0}
+.selected-row {background: var(--tint)}
+.numeric {text-align: right; white-space: nowrap}
+.plot {height: 550px; background: var(--surface)}
+.return-paths {height: 19rem; background: var(--surface); margin: .55rem 0}
+.backtest-metrics {display: flex; flex-wrap: wrap; gap: .65rem 1.25rem; margin: .65rem 0; font-variant-numeric: tabular-nums}
+.backtest-metrics dt {font-size: .8rem; color: var(--muted)}
+.backtest-metrics dd {margin: .15rem 0 0; font-size: 1.12rem; font-weight: 650}
+.practice-journal label {width: min(100%, 28rem)}
+.practice-journal textarea {resize: vertical}
+.practice-journal dd {overflow-wrap: anywhere; white-space: pre-wrap}
+
+@media (max-width: 520px) {
+  .app-header {justify-content: flex-start}
+  .research-nav, .tool-nav {gap: .25rem}
+  .research-nav button, .tool-nav button {padding-inline: .45rem}
+  .return-paths {height: 15rem}
+}
