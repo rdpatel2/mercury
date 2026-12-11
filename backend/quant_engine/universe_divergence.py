@@ -17,6 +17,7 @@ FACTORS = 3
 MIN_STOCKS = 12
 COVERAGE = 0.70
 FLAG_Z = 2.0
+TRAIL_SESSIONS = 20
 BASKET_SIZE = 3
 MIN_RESIDUAL_CORRELATION = 0.20
 
@@ -128,6 +129,51 @@ def _recent_movement(returns, sectors, minimum):
     return rows
 
 
+def _peer_shell(points):
+    """Empirical 90th-percentile covariance ellipsoid of the in-range cloud."""
+    cloud = np.array([[p["factor_1"], p["factor_2"], p["score"]]
+                      for p in points if abs(p["score"]) < FLAG_Z])
+    if len(cloud) < 4:
+        return None
+    center = cloud.mean(axis=0)
+    offsets = cloud - center
+    _, spread, axes = np.linalg.svd(offsets, full_matrices=False)
+    if spread[-1] <= spread[0] * 1e-10:
+        return None
+    distances = np.linalg.norm((offsets @ axes.T) / spread, axis=1)
+    radius = np.quantile(distances, .90, method="higher")
+    return {"center": center.tolist(), "axes": (axes * (spread * radius)[:, None]).tolist(),
+            "members": len(cloud)}
+
+
+def _aligned_exposures(past, reference):
+    """Rotate each earlier three-factor basis into the screen-date frame."""
+    _, left, right = np.intersect1d(past.members, reference.members, return_indices=True)
+    overlap = past.loadings[left].T @ reference.loadings[right]
+    u, values, vt = np.linalg.svd(overlap)
+    if values[-1] < 1e-8:
+        return None
+    return past.loadings @ (u @ vt)
+
+
+def _map_history(fits, scores, closes, symbols, sessions):
+    # Newest first. Include the starting close for a full twenty-session change.
+    count = len(fits)
+    tickers = {col: [None] * count for col in np.flatnonzero(np.isfinite(scores[-1]))}
+    for offset, fit in enumerate(reversed(fits)):
+        if fit is None:
+            continue
+        exposures = fit.loadings if offset == 0 else _aligned_exposures(fit, fits[-1])
+        if exposures is None:
+            continue
+        for row, col in enumerate(fit.members):
+            score = scores[-1 - offset, col]
+            if col in tickers and np.isfinite(score):
+                tickers[col][offset] = [*exposures[row, :2].tolist(), float(score), float(closes[-1 - offset, col])]
+    return {"dates": [day.date().isoformat() for day in sessions[-count:][::-1]],
+            "stocks": {symbols[col]: trail for col, trail in tickers.items()}}
+
+
 def explore_universe(bars, members, as_of, ticker=None):
     symbols = sorted(member["ticker"] for member in members)
     if ticker is not None and ticker not in symbols:
@@ -157,8 +203,11 @@ def explore_universe(bars, members, as_of, ticker=None):
     factor_errors = np.full_like(returns, np.nan)
     labels = np.full_like(returns, np.nan)
     closure = np.full_like(returns, np.nan)
+    recent_fits = []
     for i in range(LOOKBACK + 1, len(sessions)):
         fit = _fit(returns[i - LOOKBACK:i], minimum)
+        if i >= len(sessions) - TRAIL_SESSIONS - 1:
+            recent_fits.append(fit)
         if fit is None:
             continue
         factor_errors[i], errors[i] = _model_errors(fit, returns[i], minimum)
@@ -215,6 +264,8 @@ def explore_universe(bars, members, as_of, ticker=None):
         },
         "movement_dates": [day.date().isoformat() for day in sessions[-20:][::-1]],
         "movement": _recent_movement(returns, sector_names, minimum),
+        "peer_shell": _peer_shell(points),
+        "map_history": _map_history(recent_fits, scores, closes, symbols, sessions),
         "points": points, "selected_ticker": primary,
         "residual_peers": active_peers,
         **evidence,

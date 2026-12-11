@@ -183,3 +183,43 @@ def test_miniverses_run_the_original_model_on_sector_members_only():
         assert np.isclose(report["movement"][0]["month"], (1 + daily.tail(20)).prod() - 1)
     assert client.get("/v1/universe/divergence", params={"sector": "Unknown"}).status_code == 422
     assert client.get("/v1/universe/divergence", params={"sector": "Utilities", "ticker": "DEMO01"}).status_code == 422
+
+
+def test_peer_shell_follows_in_range_covariance_and_skips_flat_clouds():
+    from quant_engine.universe_divergence import _peer_shell
+    rng = np.random.default_rng(18)
+    xyz = rng.uniform(-.5, .5, (30, 3))
+    xyz[:, 1] += 2 * xyz[:, 0]
+    rows = [dict(factor_1=x, factor_2=y, score=z) for x, y, z in xyz]
+    shell = _peer_shell(rows + [dict(factor_1=5, factor_2=8, score=2)])
+    np.testing.assert_allclose(shell["center"], xyz.mean(axis=0))
+    axes = np.array(shell["axes"])
+    cov = np.cov(xyz.T)
+    np.testing.assert_allclose((axes.T @ axes) / np.trace(axes.T @ axes), cov / np.trace(cov))
+    radii = np.linalg.norm((xyz - shell["center"]) @ np.linalg.inv(axes), axis=1)
+    assert np.count_nonzero(radii <= 1 + 1e-12) >= .9 * len(rows)
+    assert shell["members"] == 30
+    assert _peer_shell([rows[0]] * 6) is None
+
+
+def test_trail_handles_rotated_factors_changed_members_and_missing_sessions():
+    from dataclasses import replace
+    from quant_engine.universe_divergence import _map_history
+    rng = np.random.default_rng(2)
+    fit = _fit(rng.normal(size=(120, 16)), 12)
+    rotation, _ = np.linalg.qr(rng.normal(size=(3, 3)))
+    earlier = replace(fit, members=fit.members[1:], loadings=fit.loadings[1:] @ rotation)
+    scores = rng.normal(size=(3, 16))
+    scores[0, 2] = np.nan
+    closes = rng.uniform(95, 110, (3, 16))
+    dates = pd.bdate_range("2024-01-03", periods=3)
+    history = _map_history([earlier, None, fit], scores, closes, list(map(str, range(16))), dates)
+    assert history["dates"] == ["2024-01-05", "2024-01-04", "2024-01-03"]
+    for col in range(16):
+        path = history["stocks"][str(col)]
+        np.testing.assert_allclose(path[0], [*fit.loadings[col, :2], scores[-1, col], closes[-1, col]])
+        assert path[1] is None
+        if col in (0, 2):
+            assert path[2] is None
+        else:
+            np.testing.assert_allclose(path[2], [*fit.loadings[col, :2], scores[0, col], closes[0, col]])
