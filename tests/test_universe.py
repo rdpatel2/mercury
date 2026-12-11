@@ -33,3 +33,23 @@ def test_freeze_fills_sector_quotas_then_awards_last_slot_by_liquidity():
     assert set(counts) == set(SECTOR_BENCHMARKS)
     assert sorted(counts.values()) == [9] * 10 + [10]
     assert "T10-9" in {member["ticker"] for member in selected}
+
+
+def test_miniverse_adds_only_distinct_peers_from_the_frozen_holdings(tmp_path):
+    from hashlib import sha256
+
+    import pytest
+    from quant_engine.miniverses import sector_members
+
+    csv = tmp_path / "itot-holdings.csv"
+    csv.write_text("Fund Holdings as of,2026-12-08\nTicker,Name,Sector,Asset Class,Location,Exchange,Market Currency\n"
+                   "A,Core,Energy,Equity,United States,NYSE,USD\n"
+                   "B,Extra,Energy,Equity,United States,NYSE,USD\n"
+                   "C,Other,Utilities,Equity,United States,NYSE,USD\n")
+    manifest = {"members": [{"ticker": "A", "sector": "Energy"}],
+                "holdings_sha256": sha256(csv.read_bytes()).hexdigest()}
+    assert [r["ticker"] for r in sector_members(manifest, "Energy", csv)] == ["A", "B"]
+    assert len(manifest["members"]) == 1
+    csv.write_text("different snapshot")
+    with pytest.raises(ValueError, match="frozen pilot"):
+        sector_members(manifest, "Energy", csv)

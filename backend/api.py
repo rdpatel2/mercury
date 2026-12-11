@@ -8,6 +8,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 import pandas as pd
 
+from quant_engine.miniverses import DEMO_SECTORS, demo_miniverse, sector_members
 from quant_engine.experimental import experimental_screen
 from quant_engine.experimental_paper import capture as capture_experiment
 from quant_engine.pair_backtest import backtest_pairs
@@ -183,21 +184,27 @@ def get_universe_divergence(
     as_of: date | None = None,
     source: Literal["yahoo", "demo"] = "demo",
     ticker: str | None = Query(None, pattern=r"^[A-Za-z0-9.\-]{1,10}$"),
+    sector: str | None = Query(None, min_length=1, max_length=64),
 ):
-    if source == "demo":
-        bars, members = synthetic_universe()
-        latest = max(frame.index.max() for frame in bars.values())
-        cutoff = min(pd.Timestamp(as_of), latest) if as_of else latest
-        holdings_date, provenance = None, {}
-    else:
-        manifest = get_pilot_universe()
-        members, holdings_date = manifest["members"], manifest["holdings_date"]
-        bars, provenance, _, cutoff = _load_pair_prices(source, members, as_of)
     try:
+        if source == "demo":
+            choices = DEMO_SECTORS
+            bars, members = demo_miniverse(sector) if sector else synthetic_universe()
+            latest = max(frame.index.max() for frame in bars.values())
+            cutoff = min(pd.Timestamp(as_of), latest) if as_of else latest
+            holdings_date, provenance = None, {}
+        else:
+            manifest = get_pilot_universe()
+            members, holdings_date = manifest["members"], manifest["holdings_date"]
+            choices = sorted({m["sector"] for m in members})
+            if sector:
+                members = sector_members(manifest, sector, PILOT_PATH.with_name("itot-holdings.csv"))
+            bars, provenance, _, cutoff = _load_pair_prices(source, members, as_of)
         report = explore_universe(bars, members, cutoff, ticker.upper() if ticker else None)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
-    return dict(report, source=source, holdings_date=holdings_date, provenance=provenance)
+    return dict(report, source=source, holdings_date=holdings_date, provenance=provenance,
+                sector=sector, sector_choices=choices)
 
 
 @app.get("/v1/pairs/backtest")

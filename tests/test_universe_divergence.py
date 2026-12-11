@@ -158,3 +158,26 @@ def test_changing_holdout_outcomes_cannot_change_weights_or_calibration():
         assert later["methods"][method]["covered"] == later["eligible"]
     assert later["common"] == validation["common"] == 120
     assert later["hit_rate"] == 0 < validation["hit_rate"]
+
+
+def test_miniverses_run_the_original_model_on_sector_members_only():
+    from quant_engine.miniverses import demo_miniverse
+    client = TestClient(api.app)
+    for sector in ("Technology", "Energy", "Utilities"):
+        bars, members = demo_miniverse(sector)
+        day = next(iter(bars.values())).index[-1]
+        response = client.get("/v1/universe/divergence", params={"sector": sector, "as_of": str(day.date())})
+        assert response.status_code == 200
+        report = response.json()
+        assert report["sector"] == sector
+        assert {p["sector"] for p in report["points"]} == {sector}
+        assert {p["ticker"] for p in report["points"]} == set(bars)
+        direct = explore_universe(bars, members, day)
+        for key in ("points", "matches", "validation", "market", "residual_peers"):
+            assert report[key] == direct[key]
+        assert any(abs(p["score"]) >= report["flag_threshold"] for p in report["points"])
+        assert len(report["movement"]) == 1
+        daily = pd.DataFrame({s: f["Adj Close"].pct_change() for s, f in bars.items()}).mean(axis=1)
+        assert np.isclose(report["movement"][0]["month"], (1 + daily.tail(20)).prod() - 1)
+    assert client.get("/v1/universe/divergence", params={"sector": "Unknown"}).status_code == 422
+    assert client.get("/v1/universe/divergence", params={"sector": "Utilities", "ticker": "DEMO01"}).status_code == 422
