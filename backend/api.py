@@ -28,6 +28,7 @@ from quant_engine.pairs import ROUND_TRIP_COST, PairDemoProvider, screen_pairs
 from quant_engine.providers import DemoProvider, YahooProvider, load_snapshot, read_frozen_bars
 from quant_engine.research import HORIZONS, calendar, explore, last_completed_session
 from quant_engine.universe import PILOT_PATH, SECTOR_BENCHMARKS
+from quant_engine.universe_ledger import capture_latest, read_manifest
 from quant_engine.universe_divergence import explore_universe, synthetic_universe
 
 app = FastAPI(title="Market Anomaly Explorer")
@@ -38,6 +39,7 @@ app.add_middleware(
 DATABASE = Path(__file__).resolve().parents[1] / "data" / "prices.sqlite"
 VALIDATION_RUNS = DATABASE.parent / "validation-runs"
 FORWARD_RUNS = DATABASE.parent / "pair-forward"
+UNIVERSE_LEDGER = DATABASE.parent / "universe-ledger"
 EXPERIMENTAL_RUNS = DATABASE.parent / "experimental"
 SECTOR_ETFS = tuple(SECTOR_BENCHMARKS.values())
 
@@ -205,6 +207,17 @@ def get_universe_divergence(
         raise HTTPException(422, str(exc)) from exc
     return dict(report, source=source, holdings_date=holdings_date, provenance=provenance,
                 sector=sector, sector_choices=choices)
+
+
+@app.post("/v1/universe/ledger")
+def record_universe_session():
+    try:
+        manifest = read_manifest(UNIVERSE_LEDGER)
+        record = capture_latest(UNIVERSE_LEDGER, manifest or get_pilot_universe(), DATABASE)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {"session": record["session"], "observed_at": record["observed_at"],
+            "eligible": len(record["signals"]), "excluded": record["excluded"]}
 
 
 @app.get("/v1/pairs/backtest")

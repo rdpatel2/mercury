@@ -174,7 +174,7 @@ def _map_history(fits, scores, closes, symbols, sessions):
             "stocks": {symbols[col]: trail for col, trail in tickers.items()}}
 
 
-def explore_universe(bars, members, as_of, ticker=None):
+def explore_universe(bars, members, as_of, ticker=None, *, scores_only=False):
     symbols = sorted(member["ticker"] for member in members)
     if ticker is not None and ticker not in symbols:
         raise ValueError("Choose a stock in the selected universe.")
@@ -184,7 +184,10 @@ def explore_universe(bars, members, as_of, ticker=None):
     if len(usable_bars) < minimum:
         raise ValueError(f"At least {minimum} stocks need price history for this universe.")
     sessions = calendar().sessions_in_range(min(frame.index.min() for frame in usable_bars.values()), as_of)
-    sessions = sessions[-(LOOKBACK + CALIBRATION + MATCH_SESSIONS + 3 * (BLOCK + HOLD + 1) + 2):]
+    history = LOOKBACK + CALIBRATION + 2
+    if not scores_only:
+        history += MATCH_SESSIONS + 3 * (BLOCK + HOLD + 1)
+    sessions = sessions[-history:]
     if len(sessions) < LOOKBACK + MIN_CALIBRATION + 2:
         raise ValueError("The universe needs more history before this date.")
     closes = np.full((len(sessions), len(symbols)), np.nan)
@@ -211,7 +214,7 @@ def explore_universe(bars, members, as_of, ticker=None):
         if fit is None:
             continue
         factor_errors[i], errors[i] = _model_errors(fit, returns[i], minimum)
-        if i + HOLD + 1 < len(sessions):
+        if not scores_only and i + HOLD + 1 < len(sessions):
             future = [_residuals(fit, day, minimum) for day in returns[i + 1:i + HOLD + 2]]
             labels[i], closure[i] = outcomes(errors[i], future)
         covered = np.isfinite(returns[i])
@@ -237,6 +240,8 @@ def explore_universe(bars, members, as_of, ticker=None):
                 "factor_1": float(fit.loadings[row, 0]), "factor_2": float(fit.loadings[row, 1]),
             })
     points.sort(key=lambda row: (-abs(row["score"]), row["ticker"]))
+    if scores_only:
+        return points
     primary = ticker or points[0]["ticker"]
     selected = symbols.index(primary)
     if not np.isfinite(scores[current, selected]):
