@@ -21,7 +21,7 @@ def demo_ledger():
     return {"members": members, "rule": RULE, "source": "demo"}, days
 
 
-def replay_universe(manifest, days, start, end, cost):
+def replay_universe(manifest, days, start, end, cost, *, rankings=None, last_signal=None):
     dates = calendar().sessions_in_range(start, end).strftime("%Y-%m-%d").tolist()
     rule = manifest["rule"]
     limits, hold = rule["risk_limits"], rule["holding_sessions"]
@@ -59,11 +59,13 @@ def replay_universe(manifest, days, start, end, cost):
                 pair.update(status="closed", divergence_net=net, reversal_net=baseline, benchmark_net=benchmark_net)
         pending = [trade for trade in pending if trade["status"] == "open"]
 
-        if index:
+        if index and (last_signal is None or dates[index - 1] <= last_signal):
             signal_day = dates[index - 1]
             signals = days[signal_day]["signals"]
             laggards = sorted((row for row in signals if row["score"] <= rule["minimum_laggard_score"]),
                               key=lambda row: (row["score"], row["ticker"]))
+            if rankings is not None:
+                laggards = rankings.get(signal_day, [])
             alternatives = sorted(signals, key=lambda row: (row["reversal_return"], row["ticker"]))
             for row in laggards:
                 ticker = row["ticker"]
