@@ -9,6 +9,7 @@ import {PairForward} from './pair-forward';
 import {PairExperimental} from './pair-experimental';
 import {GuidedExample} from './guided-example';
 import {UniverseDivergence} from './universe-divergence';
+import {UniverseReplay} from './universe-replay';
 import './style.css';
 
 const horizons = [1, 5, 10, 20];
@@ -371,7 +372,7 @@ const researchGroups = [
   {label: 'Find divergences', views: [['universe', 'Universe divergence'], ['pairs', 'Pair screen']]},
   {label: 'Track signals', views: [['dashboard', 'Signals dashboard'], ['experimental', 'Experimental signals']]},
   {label: 'Test ideas', views: [
-    ['backtest', 'Pair backtest'], ['replay', 'Single-stock replay'],
+    ['backtest', 'Pair backtest'], ['universe-replay', 'Universe replay'], ['replay', 'Single-stock replay'],
     ['validation', 'Pair validation'], ['forward', 'Prospective study'],
   ]},
 ] as const;
@@ -409,6 +410,7 @@ function App() {
           {view === 'validation' && <PairValidation api={api}/>}
           {view === 'forward' && <PairForward api={api}/>}
           {view === 'replay' && <Replay api={api}/>}
+          {view === 'universe-replay' && <UniverseReplay api={api}/>}
         </div>
       </div>}
   </main>;

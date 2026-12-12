@@ -28,6 +28,10 @@ Under **Research tools**, open **Find divergences** to explore the universe or s
 
 In **Test ideas → Single-stock replay**, select **Explore**. The offline demos are synthetic. For real data, select **Yahoo Finance**. Select a historical date to bound the research. Choose a sector ETF under **Advanced settings** for a secondary benchmark. **Display outcomes** changes the horizon shown in the table and return paths while preserving the selected ranking horizon. Open **Show charts and match statistics** to view outcome percentiles and change the chart axes, projection, or dimensions. **Export evidence** downloads parameters, snapshot identifiers, results and reason codes as JSON.
 
+## Replay universe signals
+
+Open **Test ideas → Universe replay** to record completed sessions and compare matched divergence and price-reversal portfolios. Use the simulated example to try a complete window. See [ledger, capture, and replay rules](docs/universe_replay.md).
+
 ## Screen for pair divergences
 
 With the frozen pilot available, select **Screen pairs**. The screen compares all unordered pairs across sectors, then filters on trailing daily return correlation and ranks qualifying gaps by absolute z-score. Starting settings are 120 sessions, correlation of 0.70, and a gap of two standard deviations. These settings are controls for exploratory research.
