@@ -29,6 +29,8 @@ from quant_engine.providers import DemoProvider, YahooProvider, load_snapshot, r
 from quant_engine.research import HORIZONS, calendar, explore, last_completed_session
 from quant_engine.universe import PILOT_PATH, SECTOR_BENCHMARKS
 from quant_engine.universe_ledger import capture_latest, read_manifest
+from quant_engine.universe_payoff import fit_payoff, rank_payoff
+from quant_engine.universe_study import freeze_study as freeze_universe_study, review_study as review_universe_study, study_status
 from quant_engine.universe_replay import demo_ledger, replay_universe
 from quant_engine.universe_divergence import explore_universe, synthetic_universe
 
@@ -41,6 +43,7 @@ DATABASE = Path(__file__).resolve().parents[1] / "data" / "prices.sqlite"
 VALIDATION_RUNS = DATABASE.parent / "validation-runs"
 FORWARD_RUNS = DATABASE.parent / "pair-forward"
 UNIVERSE_LEDGER = DATABASE.parent / "universe-ledger"
+UNIVERSE_STUDIES = DATABASE.parent / "universe-studies"
 EXPERIMENTAL_RUNS = DATABASE.parent / "experimental"
 SECTOR_ETFS = tuple(SECTOR_BENCHMARKS.values())
 
@@ -261,6 +264,45 @@ def get_universe_replay(
     if len(calendar().sessions_in_range(start_day, end_day)) == 0:
         raise HTTPException(422, "Choose a range with at least one exchange session.")
     return replay_universe(manifest, days, start_day, end_day, cost_bps / 10_000)
+
+
+@app.get("/v1/universe/edge")
+def get_universe_edge(source: Literal["demo", "yahoo"] = "yahoo"):
+    manifest, days = demo_ledger(edge=True) if source == "demo" else (read_manifest(UNIVERSE_LEDGER), load_days(UNIVERSE_LEDGER))
+    session = max(days, default=None)
+    if not manifest or not session:
+        return {"source": source, "session": None, "coverage": 0, "eligible": 0,
+                "catalyst_status": None, "evidence": None, "model_ready": False, "ranking": []}
+    record = days[session]
+    model = fit_payoff(manifest, days, session)
+    catalysts = record.get("catalysts", {})
+    return {"source": source, "session": session, "coverage": len(catalysts.get("issuers", {})),
+            "eligible": len(record["signals"]), "catalyst_status": catalysts.get("status", "unrecorded"),
+            "evidence": model["evidence"], "model_ready": model["models"] is not None,
+            "ranking": rank_payoff(model, manifest, record, manifest["rule"]["round_trip_cost"])}
+
+
+@app.get("/v1/universe/study")
+def get_universe_study():
+    return study_status(UNIVERSE_STUDIES, load_days(UNIVERSE_LEDGER), datetime.now(timezone.utc))
+
+
+@app.post("/v1/universe/study")
+def start_universe_study():
+    try:
+        return freeze_universe_study(UNIVERSE_STUDIES, read_manifest(UNIVERSE_LEDGER),
+                                     load_days(UNIVERSE_LEDGER), datetime.now(timezone.utc))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.post("/v1/universe/study/review")
+def finish_universe_study():
+    try:
+        return review_universe_study(UNIVERSE_STUDIES, read_manifest(UNIVERSE_LEDGER),
+                                     load_days(UNIVERSE_LEDGER), datetime.now(timezone.utc))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 @app.get("/v1/pairs/backtest")

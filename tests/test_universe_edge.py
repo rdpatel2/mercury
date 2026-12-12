@@ -58,3 +58,59 @@ def test_payoff_fit_is_cutoff_safe_and_distinguishes_unknown_from_no_event():
     poor = fit_payoff(manifest, days, dates[10])
     assert poor["models"] is None
     assert all(r["expected_excess"] is None for r in rank_payoff(poor, manifest, record, .002))
+
+
+def test_study_freezes_future_dates_and_review_is_once_only(tmp_path):
+    from quant_engine.universe_study import freeze_study, review_study, study_status
+
+    manifest, days, dates = edge_fixture()
+    now = datetime.fromisoformat(days[dates[65]]["observed_at"])
+    records = {day: row for day, row in days.items() if day <= dates[65]}
+    status = freeze_study(tmp_path, manifest, records, now)
+    plan = status["plan"]
+    assert plan["training_cutoff"] == dates[65] and plan["start"] == dates[66]
+    assert freeze_study(tmp_path, manifest, records, now)["plan"] == plan
+    assert study_status(tmp_path, records, now)["captured"] == 0
+    with pytest.raises(ValueError, match="still collecting"):
+        review_study(tmp_path, manifest, records, now)
+    later = datetime.fromisoformat(days[plan["observation_end"]]["observed_at"])
+    result = review_study(tmp_path, manifest, days, later)
+    assert result["status"] in ("not_validated", "passed_paper_review")
+    assert result["base"]["cost"] == .002 and result["stress"]["cost"] == .004
+    assert set(result["base"]["methods"]) == {"divergence", "price_only", "catalyst"}
+    assert all(row["open"] == 0 for row in result["base"]["methods"].values())
+    assert review_study(tmp_path, None, {}, later) == result
+
+
+def test_study_marks_a_missed_capture_without_replaying_on_revised_data(tmp_path):
+    from quant_engine.universe_study import freeze_study, review_study
+
+    manifest, days, dates = edge_fixture()
+    now = datetime.fromisoformat(days[dates[60]]["observed_at"])
+    plan = freeze_study(tmp_path, manifest, days, now)["plan"]
+    first = plan["start"]
+    days[first]["observed_at"] = days[dates[62]]["observed_at"]
+    result = review_study(tmp_path, manifest, days, datetime.fromisoformat(days[dates[63]]["observed_at"]))
+    assert result["status"] == "incomplete" and result["missing"] == [first]
+
+
+def test_edge_api_reads_legacy_ledger_and_abstains(monkeypatch, tmp_path):
+    import api
+    from fastapi.testclient import TestClient
+    from quant_engine.pair_forward import save_day
+    from quant_engine.pair_validation import write_once
+
+    manifest, days, dates = edge_fixture()
+    monkeypatch.setattr(api, "UNIVERSE_LEDGER", tmp_path / "ledger")
+    monkeypatch.setattr(api, "UNIVERSE_STUDIES", tmp_path / "studies")
+    client = TestClient(api.app)
+    assert client.get("/v1/universe/edge").json()["session"] is None
+    write_once(api.UNIVERSE_LEDGER / "ledger.json", manifest)
+    legacy = days[dates[0]]
+    del legacy["catalysts"]
+    save_day(api.UNIVERSE_LEDGER, legacy)
+    report = client.get("/v1/universe/edge").json()
+    assert report["catalyst_status"] == "unrecorded"
+    assert not report["model_ready"]
+    assert all(row["expected_excess"] is None for row in report["ranking"])
+    assert client.post("/v1/universe/study").status_code == 422

@@ -2,6 +2,9 @@
 
 from functools import lru_cache
 
+import numpy as np
+import pandas as pd
+
 from .pair_forward import trade_return
 from .pair_portfolio import Account
 from .research import calendar
@@ -9,14 +12,29 @@ from .universe_divergence import synthetic_universe
 from .universe_ledger import RULE, session_record
 
 
-@lru_cache(maxsize=1)
-def demo_ledger():
+@lru_cache(maxsize=2)
+def demo_ledger(*, edge=False):
     bars, members = synthetic_universe()
     bars = {symbol: frame.assign(Dividends=0., **{"Stock Splits": 0.}) for symbol, frame in bars.items()}
-    sessions = next(iter(bars.values())).index[-32:]
+    if edge:
+        for member in members:
+            member["sector_benchmark"] = "DEMO-" + member["sector"]
+        for benchmark in sorted({member["sector_benchmark"] for member in members}):
+            prices = pd.DataFrame({m["ticker"]: bars[m["ticker"]]["Adj Close"]
+                                   for m in members if m["sector_benchmark"] == benchmark})
+            close = np.exp(np.log(prices).mean(axis=1))
+            bars[benchmark] = pd.DataFrame({"Open": close, "Close": close, "Adj Close": close,
+                                            "Dividends": 0., "Stock Splits": 0., "Volume": 1_000_000})
+    sessions = next(iter(bars.values())).index[-(72 if edge else 32):]
     days = {}
-    for session in sessions:
+    for i, session in enumerate(sessions):
         row = session_record(bars, members, session, calendar().session_close(session), {})
+        if edge:
+            row["catalysts"] = {"status": "synthetic", "issuers": {
+                member["ticker"]: {"events": [{"items": ["2.02"], "labels": ["Simulated earnings release"]}]
+                                   if (i + j) % 4 == 0 else []}
+                for j, member in enumerate(members)
+            }}
         days[row["session"]] = row
     return {"members": members, "rule": RULE, "source": "demo"}, days
 
