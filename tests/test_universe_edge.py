@@ -114,3 +114,34 @@ def test_edge_api_reads_legacy_ledger_and_abstains(monkeypatch, tmp_path):
     assert not report["model_ready"]
     assert all(row["expected_excess"] is None for row in report["ranking"])
     assert client.post("/v1/universe/study").status_code == 422
+
+
+def test_capture_deduplicates_issuers_and_reports_request_failures(monkeypatch):
+    import httpx
+    from quant_engine import universe_catalysts as module
+
+    monkeypatch.setenv("MERCURY_SEC_USER_AGENT", "Test test@example.org")
+    monkeypatch.setattr(module, "sleep", lambda _: None)
+    requests = []
+    original_client = httpx.Client
+
+    def respond(request):
+        requests.append(request.url.path)
+        assert request.headers["User-Agent"] == "Test test@example.org"
+        if request.url.path.endswith("company_tickers.json"):
+            return httpx.Response(200, json={str(i): {"ticker": t, "cik_str": cik}
+                                             for i, (t, cik) in enumerate([("A", 1), ("B", 1), ("C", 2)])})
+        if request.url.path.endswith("CIK0000000002.json"):
+            return httpx.Response(503)
+        recent = {"form": ["10-Q"], "items": [""], "accessionNumber": ["1-2-3"],
+                  "acceptanceDateTime": ["2024-01-01T20:00:00Z"]}
+        return httpx.Response(200, json={"filings": {"recent": recent}})
+
+    monkeypatch.setattr(module.httpx, "Client",
+                        lambda **kwargs: original_client(transport=httpx.MockTransport(respond), **kwargs))
+    result = module.capture_catalysts(["A", "B", "C", "D"], datetime.fromisoformat("2024-01-02T20:00:00Z"))
+    assert result["status"] == "partial"
+    assert result["issuers"]["A"] == result["issuers"]["B"]
+    assert result["issuers"]["A"]["events"] == []
+    assert requests.count("/submissions/CIK0000000001.json") == 1
+    assert set(result["issuers"]) == {"A", "B"}

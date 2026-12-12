@@ -46,7 +46,7 @@ def capture_catalysts(symbols, since):
     agent = os.environ.get("MERCURY_SEC_USER_AGENT", "").strip()
     if not agent:
         return {"status": "unconfigured", "issuers": {}}
-    found, issuers = {}, {}
+    issuers, coverage = {}, {}
     with httpx.Client(headers={"User-Agent": agent}, timeout=5) as client:
         try:
             response = client.get("https://www.sec.gov/files/company_tickers.json")
@@ -70,6 +70,5 @@ def capture_catalysts(symbols, since):
                 except (httpx.HTTPError, ValueError, TypeError, KeyError):
                     issuers[cik] = None
             if issuers[cik] is not None:
-                found[ticker] = issuers[cik]
-    coverage = {ticker: found[ticker] for ticker in symbols if isinstance(found.get(ticker), dict)}
+                coverage[ticker] = issuers[cik]
     return {"status": "complete" if len(coverage) == len(symbols) else "partial", "issuers": coverage}

@@ -30,7 +30,7 @@ In **Test ideas → Single-stock replay**, select **Explore**. The offline demos
 
 ## Replay universe signals
 
-Open **Test ideas → Universe replay** to record completed sessions and compare matched divergence and price-reversal portfolios. Use the simulated example to try a complete window. See [ledger, capture, and replay rules](docs/universe_replay.md).
+Open **Test ideas → Universe replay** to record completed sessions and compare matched divergence and price-reversal portfolios. Use the simulated example to try a complete window. See [ledger, capture, and replay rules](docs/universe_replay.md). Open **Universe Edge Lab** to review observed filings, payoff estimates, and [prospective paper studies](docs/universe_edge.md).
 
 ## Screen for pair divergences
 

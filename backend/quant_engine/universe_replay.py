@@ -17,6 +17,14 @@ def demo_ledger(*, edge=False):
     bars, members = synthetic_universe()
     bars = {symbol: frame.assign(Dividends=0., **{"Stock Splits": 0.}) for symbol, frame in bars.items()}
     if edge:
+        # Show the full workflow on planted cases without modifying the original replay demo.
+        rng = np.random.default_rng(730)
+        names = list(bars)
+        end = len(bars[names[0]])
+        for day in range(end - 72, end):
+            for symbol in rng.choice(names, 4, replace=False):
+                columns = ["Open", "Close", "Adj Close"]
+                bars[symbol].loc[bars[symbol].index[day], columns] *= rng.uniform(.92, .96)
         for member in members:
             member["sector_benchmark"] = "DEMO-" + member["sector"]
         for benchmark in sorted({member["sector_benchmark"] for member in members}):

@@ -10,6 +10,7 @@ import {PairExperimental} from './pair-experimental';
 import {GuidedExample} from './guided-example';
 import {UniverseDivergence} from './universe-divergence';
 import {UniverseReplay} from './universe-replay';
+import {UniverseEdge} from './universe-edge';
 import './style.css';
 
 const horizons = [1, 5, 10, 20];
@@ -373,7 +374,7 @@ const researchGroups = [
   {label: 'Track signals', views: [['dashboard', 'Signals dashboard'], ['experimental', 'Experimental signals']]},
   {label: 'Test ideas', views: [
     ['backtest', 'Pair backtest'], ['universe-replay', 'Universe replay'], ['replay', 'Single-stock replay'],
-    ['validation', 'Pair validation'], ['forward', 'Prospective study'],
+    ['edge', 'Universe Edge Lab'], ['validation', 'Pair validation'], ['forward', 'Prospective study'],
   ]},
 ] as const;
 
@@ -411,6 +412,7 @@ function App() {
           {view === 'forward' && <PairForward api={api}/>}
           {view === 'replay' && <Replay api={api}/>}
           {view === 'universe-replay' && <UniverseReplay api={api}/>}
+          {view === 'edge' && <UniverseEdge api={api}/>}
         </div>
       </div>}
   </main>;
