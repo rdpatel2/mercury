@@ -113,3 +113,12 @@ tbody tr:last-child td {border-bottom: 0}
 .movement-strip i {position: absolute; width: 100%; border-radius: 1px}
 .movement-strip .up {bottom: 50%; background: #147c80}
 .movement-strip .down {top: 50%; background: #955777}
+.bubble-motion {
+  display: flex; align-items: center; flex-wrap: wrap; gap: .6rem 1rem;
+  padding: .65rem 1rem; border-top: 1px solid #30475a; color: #d5e4ee;
+  font-size: .8rem; font-variant-numeric: tabular-nums;
+}
+.bubble-motion label {font-size: .78rem}
+.bubble-motion select {background: #182e42; color: #f3f6fa; border-color: #587185}
+.bubble-motion strong {color: #ffce74}
+.bubble-motion span {display: block}

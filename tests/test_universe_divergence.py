@@ -34,6 +34,19 @@ def test_rolling_scores_and_analogs_use_only_the_selected_date_and_earlier():
                                        members, cutoff, "DEMO01")
     assert report["fit_observations"] == len(members) * CALIBRATION
     assert report["model_error"] < report["peer_error"]
+    history = report["map_history"]
+    assert len(history["dates"]) == 21 and history["dates"][0] == report["as_of"]
+    assert history["dates"] == sorted(history["dates"], reverse=True)
+    for point in report["points"]:
+        symbol = point["ticker"]
+        np.testing.assert_allclose(history["stocks"][symbol][0],
+                                   [point["factor_1"], point["factor_2"], point["score"], bars[symbol].at[cutoff, "Adj Close"]])
+    prior_session = pd.Timestamp(history["dates"][5])
+    prior = explore_universe(bars, members, prior_session, "DEMO01")
+    prior_point = next(p for p in prior["points"] if p["ticker"] == "DEMO01")
+    np.testing.assert_allclose(history["stocks"]["DEMO01"][5][2:],
+                               [prior_point["score"], bars["DEMO01"].at[prior_session, "Adj Close"]])
+
 
 
 def test_demo_api_has_both_directions_and_same_stock_mature_matches():

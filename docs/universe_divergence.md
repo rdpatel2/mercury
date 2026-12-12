@@ -12,6 +12,14 @@ The divergence score divides the unexplained return by a robust scale from the s
 
 Research on sparse covariance after removing common factors motivated the peer basket. The implementation uses per-stock ridge regressions. PCA residuals, sector moves, and volume also appear in empirical research on U.S. equity convergence. [Fan, Liao and Mincheva](https://arxiv.org/abs/1201.0175) · [Avellaneda and Lee](https://math.nyu.edu/~avellane/AvellanedaLeeStatArb20090616.pdf)
 
+## Reading shape and movement on the map
+
+The blue wireframe describes the selected date’s in-range stock cloud in three displayed dimensions. It is centered at their average position. Its principal axes follow their sample covariance, and its radius is the empirical 90th percentile of their Mahalanobis distances, rounded up to an observed distance. This makes the shell tilt and stretch with the actual peer distribution. The red and green flags still depend solely on the signed divergence score. A stock can sit outside the wireframe and have an in-range score. Fewer than four independent positions or a flat cloud leaves the shell hidden.
+
+Hover over a stock or choose **Inspect stock** to see its gold trail. **Trail length** accepts one to twenty trading sessions, with five selected initially. The open ring marks the earliest close and the labeled stock is the endpoint on the screen date. The readout shows the actual change in peer score and the adjusted price return between those dates.
+
+Each earlier position uses its own day’s rolling fit and score. For display, an orthogonal Procrustes rotation aligns the three historical factor axes to the screen-date frame using stocks shared by both fits. The map displays the first two aligned exposures and the original signed score as height. A gap in observations or an unalignable fit ends the trail at the last consecutive position. The trail shows historical movement within the selected universe.
+
 ## Which past gaps resembled this one?
 
 All three comparisons start with the same stock, direction, and a score within 0.75 of today’s. They look back up to 252 sessions and require completed outcomes. Each selects up to ten cases with nonoverlapping open-to-open holding periods.

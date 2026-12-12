@@ -2,6 +2,9 @@ import {useCallback, useEffect, useMemo, useState, type FormEvent} from 'react';
 import {formatReturn} from './pair-evidence';
 import {ResearchChart} from './research-chart';
 
+type Vector = [number, number, number];
+type Position = [number, number, number, number]; // Two aligned exposures, divergence score, adjusted close.
+type Shell = {center: Vector; axes: [Vector, Vector, Vector]; members: number};
 type Stock = {
   ticker: string; sector: string; score: number; factor_1: number; factor_2: number;
   actual_return: number; expected_return: number; difference: number;
@@ -30,6 +33,7 @@ type Report = {
   market: {return: number; breadth: number; dispersion: number; five_day_average: number};
   probabilities: Record<Cohort, number | null>; validation: Validation; residual_peers: string[];
   sector: string | null; sector_choices: string[];
+  peer_shell: Shell | null; map_history: {dates: string[]; stocks: Record<string, (Position | null)[]>};
   movement: Movement[]; movement_dates: string[];
   points: Stock[]; selected_ticker: string; matches: Record<Cohort, Match[]>;
 };
@@ -39,7 +43,7 @@ const percent = (n: number | null) => n === null ? '—' : (100 * n).toFixed(1) 
 const band = (score: number, edge: number) => score <= -edge ? 'Lagging' : score >= edge ? 'Ahead' : 'Within range';
 const gridAxis = {
   color: '#bdd2e3', gridcolor: '#31485e', zerolinecolor: '#577188',
-  showbackground: false, tickfont: {size: 12}, nticks: 4,
+  showbackground: false, showspikes: false, tickfont: {size: 12}, nticks: 4,
 };
 const chartLayout = {
   margin: {l: 3, r: 3, b: 8, t: 5}, showlegend: false, paper_bgcolor: 'rgba(0,0,0,0)',
@@ -59,43 +63,99 @@ const pointStyles = [
   {label: 'Ahead', mark: '✚', color: '#54f2a6', symbol: 'cross', size: 8},
 ];
 
+function shellWireframe(shell: Shell) {
+  const vertices: (Vector | null)[] = [];
+  function vertex(latitude: number, longitude: number): Vector {
+    const unit = [Math.cos(latitude) * Math.cos(longitude), Math.cos(latitude) * Math.sin(longitude), Math.sin(latitude)];
+    const project = (axis: number) => shell.center[axis] + unit.reduce((sum, v, i) => sum + v * shell.axes[i][axis], 0);
+    return [project(0), project(1), project(2)];
+  }
+  for (let lat = -2; lat <= 2; lat++) {
+    for (let i = 0; i <= 64; i++) vertices.push(vertex(lat * Math.PI / 6, i * Math.PI / 32));
+    vertices.push(null);
+  }
+  for (let lon = 0; lon < 8; lon++) {
+    for (let i = 0; i <= 32; i++) vertices.push(vertex((i / 32 - .5) * Math.PI, lon * Math.PI / 4));
+    vertices.push(null);
+  }
+  return {type: 'scatter3d', mode: 'lines', name: 'Peer shell', hoverinfo: 'skip',
+    x: vertices.map(p => p?.[0] ?? null), y: vertices.map(p => p?.[1] ?? null), z: vertices.map(p => p?.[2] ?? null),
+    line: {color: '#67c6dc', width: 2}, opacity: .48};
+}
+
 function UniverseBubble({report, onSelect}: {report: Report; onSelect: (ticker: string) => void}) {
-  const {points, flag_threshold: threshold, selected_ticker: selected} = report;
+  const {points, peer_shell: shell, map_history: history, flag_threshold: threshold, selected_ticker: selected} = report;
+  const [lookback, setLookback] = useState(5);
+  const [hovered, setHovered] = useState<string | null>(null);
+  useEffect(() => {setHovered(null);}, [report]);
+  const focus = hovered && history.stocks[hovered] ? hovered : selected;
+  const path = useMemo(() => {
+    const recent: Position[] = [];
+    for (const position of history.stocks[focus].slice(0, lookback + 1)) {
+      if (!position) break;
+      recent.push(position);
+    }
+    return recent.reverse();
+  }, [history, focus, lookback]);
+  const start = path[0], end = path[path.length - 1];
+  const wire = useMemo(() => shell && shellWireframe(shell), [shell]);
+  const layout = useMemo(() => {
+    // Keep the map still while hovering, including when a past position exceeds today's range.
+    const coords = Object.values(history.stocks).flatMap(trail => trail.slice(0, lookback + 1))
+      .filter((p): p is Position => p !== null);
+    function range(axis: number) {
+      const values = coords.map(p => p[axis]);
+      if (shell) {
+        const extent = Math.hypot(...shell.axes.map(v => v[axis]));
+        values.push(shell.center[axis] - extent, shell.center[axis] + extent);
+      }
+      const low = Math.min(...values), high = Math.max(...values);
+      const pad = (high - low) * .08 || .01;
+      return [low - pad, high + pad];
+    }
+    return {...chartLayout, uirevision: [report.source, report.as_of, report.sector].join('/'),
+      scene: {...chartLayout.scene, xaxis: {...chartLayout.scene.xaxis, range: range(0)},
+        yaxis: {...chartLayout.scene.yaxis, range: range(1)}, zaxis: {...chartLayout.scene.zaxis, range: range(2)}}};
+  }, [report.source, report.as_of, report.sector, history, lookback, shell]);
   const traces = useMemo(() => {
-    const radius = Math.max(...points.map(point => Math.hypot(point.factor_1, point.factor_2))) * 1.06;
-    const angles = Array.from({length: 81}, (_, i) => i * Math.PI / 40);
-    const x = angles.map(angle => radius * Math.cos(angle));
-    const y = angles.map(angle => radius * Math.sin(angle));
-    const guides = {showlegend: false, hoverinfo: 'skip'};
-    const outliers = points.filter(point => Math.abs(point.score) >= threshold);
     return [
-      {type: 'surface', x: [x, x], y: [y, y], ...guides,
-        z: [-threshold, threshold].map(z => angles.map(() => z)),
-        colorscale: [[0, '#517ba9'], [.52, '#244366'], [1, '#64c8df']], opacity: .14, showscale: false},
-      ...[-threshold, 0, threshold].map(score => ({
-        type: 'scatter3d', mode: 'lines', x, y, z: angles.map(() => score), ...guides,
-        line: {color: score === 0 ? '#567287' : '#8cd4e9', width: score === 0 ? 1 : 3},
-      })),
-      {type: 'scatter3d', mode: 'lines', ...guides,
-        x: outliers.flatMap(p => [p.factor_1, p.factor_1, null]),
-        y: outliers.flatMap(p => [p.factor_2, p.factor_2, null]),
-        z: outliers.flatMap(p => [Math.sign(p.score) * threshold, p.score, null]),
-        line: {color: '#97aabd', width: 2}},
+      ...(wire ? [wire] : []),
+      {type: 'scatter3d', name: 'Stock trail', mode: 'lines+markers', customdata: path.map(() => focus),
+        text: path.map((_, i) => history.dates[path.length - 1 - i]),
+        hovertemplate: '<b>%{customdata}</b> · %{text}<br>Peer score %{z:.2f}<extra></extra>',
+        x: path.map(p => p[0]), y: path.map(p => p[1]), z: path.map(p => p[2]),
+        line: {color: '#ffce74', width: 4},
+        marker: {color: '#ffce74', size: path.map((_, i) => i === 0 ? 5 : 2),
+          symbol: path.map((_, i) => i === 0 ? 'circle-open' : 'circle')}},
       ...pointStyles.map(group => {
         const data = points.filter(point => band(point.score, threshold) === group.label);
         return {
           type: 'scatter3d', mode: 'markers+text', name: group.label, customdata: data.map(p => p.ticker),
           x: data.map(p => p.factor_1), y: data.map(p => p.factor_2), z: data.map(p => p.score),
-          text: data.map(p => p.ticker === selected ? p.ticker : ''), textposition: 'top center',
+          text: data.map(p => p.ticker === focus ? p.ticker : ''), textposition: 'top center',
           textfont: {color: '#ffffff', size: 13}, marker: {symbol: group.symbol, size: group.size, color: group.color},
           hovertemplate: '<b>%{customdata}</b><br>%{fullData.name} · %{z:.2f}<extra></extra>',
         };
       }),
     ];
-  }, [points, threshold, selected]);
-  return <figure className="universe-bubble">
+  }, [points, threshold, focus, path, wire, history.dates]);
+  return <figure className="universe-bubble" onPointerLeave={() => setHovered(null)}>
     <figcaption><strong>{report.sector ?? 'Full universe'}</strong><time>{report.as_of}</time></figcaption>
-    <ResearchChart traces={traces} layout={chartLayout} label="3D universe divergence bubble" onPointClick={onSelect}/>
+    <ResearchChart traces={traces} layout={layout} label="3D universe divergence bubble" onPointClick={onSelect}
+      onPointHover={setHovered}/>
+    <div className="bubble-motion">
+      <label>Trail length
+        <select value={lookback} onChange={e => setLookback(Number(e.target.value))}>
+          {Array.from({length: 20}, (_, i) => i + 1).map(n => <option key={n} value={n}>
+            {n} {n === 1 ? 'session' : 'sessions'}</option>)}
+        </select>
+      </label>
+      <div><strong>{focus}</strong>{path.length > 1 ? <>
+        <span>{history.dates[path.length - 1]} → {report.as_of}</span>
+        <span>Peer score {start[2].toFixed(2)} → {end[2].toFixed(2)} · Price {formatReturn(end[3] / start[3] - 1)}</span>
+        {path.length <= lookback && <span>Only {path.length - 1} consecutive sessions of movement available.</span>}
+      </> : <span>No consecutive earlier position on this date.</span>}</div>
+    </div>
     <ul className="bubble-key" aria-label="Divergence counts">{pointStyles.map(style => <li key={style.label}>
       <span aria-hidden="true" style={{color: style.color}}>{style.mark}</span>
       {points.filter(p => band(p.score, threshold) === style.label).length} {style.label.toLowerCase()}
@@ -218,7 +278,7 @@ export function UniverseDivergence({api}: {api: string}) {
         const response = await fetch(`${api}/v1/universe/divergence?${parameters}`, {signal: controller.signal});
         const data = await response.json();
         if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Check the selected date.');
-        if (!data.movement_dates || !data.sector_choices) throw new Error('Restart the local API to load the updated divergence model.');
+        if (!data.map_history || !data.sector_choices) throw new Error('Restart the local API to load the updated divergence model.');
         if (controller.signal.aborted) return;
         const next: Report = data;
         setReport(next);
@@ -310,7 +370,9 @@ export function UniverseDivergence({api}: {api: string}) {
       </div>
       <p className="muted">Each dot is one stock. The horizontal axes show how it moves with two shared factors.
         {' '}Height shows divergence from {report.sector ? 'sector' : 'universe'} peers.
-        The bright rings mark ±{report.flag_threshold}. Drag to rotate and select a stock to inspect it.</p>
+        {' '}{report.peer_shell ? 'The shell follows the spread of in-range stocks.' : 'Too few independent in-range positions to draw a shell.'}
+        {' '}Scores at or beyond ±{report.flag_threshold} flag divergences. Hover to trace a stock from the gold ring
+        to its latest point, or choose it under Inspect stock.</p>
       <MovementTable report={report} visited={visited} onSector={selectSector} busy={busy}/>
       <div className="result-heading">
         <h3>{selected.ticker} · {band(selected.score, report.flag_threshold)}</h3>
