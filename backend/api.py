@@ -29,6 +29,7 @@ from quant_engine.providers import DemoProvider, YahooProvider, load_snapshot, r
 from quant_engine.research import HORIZONS, calendar, explore, last_completed_session
 from quant_engine.universe import PILOT_PATH, SECTOR_BENCHMARKS
 from quant_engine.universe_ledger import capture_latest, read_manifest
+from quant_engine.universe_replay import demo_ledger, replay_universe
 from quant_engine.universe_divergence import explore_universe, synthetic_universe
 
 app = FastAPI(title="Market Anomaly Explorer")
@@ -218,6 +219,48 @@ def record_universe_session():
         raise HTTPException(422, str(exc)) from exc
     return {"session": record["session"], "observed_at": record["observed_at"],
             "eligible": len(record["signals"]), "excluded": record["excluded"]}
+
+
+@app.get("/v1/universe/ledger")
+def get_universe_ledger():
+    manifest = read_manifest(UNIVERSE_LEDGER)
+    days = load_days(UNIVERSE_LEDGER)
+    return {"holdings_date": manifest["holdings_date"] if manifest else None,
+            "members": len(manifest["members"]) if manifest else 0,
+            "sessions": [{"session": row["session"], "observed_at": row["observed_at"],
+                          "eligible": len(row["signals"]), "excluded": len(row["excluded"])}
+                         for row in reversed(list(days.values()))]}
+
+
+@app.get("/v1/universe/ledger/{session}")
+def get_universe_capture(session: date):
+    path = UNIVERSE_LEDGER / "sessions" / f"{session.isoformat()}.json"
+    if not path.is_file():
+        raise HTTPException(404, "No capture exists for this session.")
+    return json.loads(path.read_text())
+
+
+@app.get("/v1/universe/replay")
+def get_universe_replay(
+    source: Literal["yahoo", "demo"] = "yahoo",
+    start: date | None = None,
+    end: date | None = None,
+    cost_bps: float = Query(ROUND_TRIP_COST * 10_000, ge=0, lt=10_000, allow_inf_nan=False),
+):
+    if source == "demo":
+        manifest, days = demo_ledger()
+    else:
+        manifest, days = read_manifest(UNIVERSE_LEDGER), load_days(UNIVERSE_LEDGER)
+    if not manifest or not days:
+        raise HTTPException(404, "Capture a completed session before replaying the local ledger.")
+    first, last = min(days), max(days)
+    start_day = start.isoformat() if start else first
+    end_day = end.isoformat() if end else last
+    if start_day < first or end_day > last or start_day > end_day:
+        raise HTTPException(422, f"Choose a replay range within {first} through {last}.")
+    if len(calendar().sessions_in_range(start_day, end_day)) == 0:
+        raise HTTPException(422, "Choose a range with at least one exchange session.")
+    return replay_universe(manifest, days, start_day, end_day, cost_bps / 10_000)
 
 
 @app.get("/v1/pairs/backtest")
