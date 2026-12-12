@@ -14,7 +14,8 @@ from .pair_portfolio import RISK_LIMITS
 from .pair_validation import write_once
 from .pairs import ROUND_TRIP_COST
 from .providers import YahooProvider, load_snapshot
-from .research import _aligned, calendar, last_completed_session
+from .research import _adjusted_open, _aligned, calendar, last_completed_session
+from .universe_catalysts import capture_catalysts
 from .universe_divergence import FLAG_Z, explore_universe
 
 
@@ -61,7 +62,14 @@ def session_record(bars, members, session, observed_at, provenance):
         if not np.isfinite(closes).all():
             excluded[ticker] = "Incomplete price reversal lookback"
             continue
-        rows.append({**scores[ticker], "reversal_return": float(closes.iloc[-1] / closes.iloc[0] - 1)})
+        recent = _aligned(bars[ticker], calendar().sessions_window(session, -20))
+        volume = recent["Volume"].iloc[:-1]
+        typical_volume = volume.median() if volume.count() >= 15 else None
+        relative_volume = (float(recent["Volume"].iloc[-1] / typical_volume)
+                           if typical_volume is not None and typical_volume > 0 else None)
+        overnight = _adjusted_open(recent)[-1] / closes.iloc[-2] - 1
+        rows.append({**scores[ticker], "reversal_return": float(closes.iloc[-1] / closes.iloc[0] - 1),
+                     "relative_volume": relative_volume, "overnight_return": float(overnight)})
     return {"session": session.date().isoformat(), "observed_at": observed_at.isoformat(), "quotes": quotes,
             "signals": rows, "excluded": excluded, "provenance": {t: provenance[t] for t in quotes if t in provenance}}
 
@@ -91,6 +99,8 @@ def capture_latest(folder, pilot, database):
         if not snapshot.fallback and datetime.fromisoformat(snapshot.provenance["checked_at"]) >= close:
             bars[ticker], provenance[ticker] = snapshot.bars.loc[:session], snapshot.provenance
     record = session_record(bars, members, session, datetime.now(timezone.utc), provenance)
+    record["catalysts"] = capture_catalysts([row["ticker"] for row in record["signals"]],
+                                            calendar().session_close(calendar().previous_session(session)))
     observed = datetime.now(timezone.utc)
     if capture_session(observed) != session:
         raise ValueError("The capture window closed before the session could be recorded.")
